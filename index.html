@@ -1142,6 +1142,10 @@ let vintageCoverage = {}; // id -> { revisionHonest, firstPeriod } for the chart
 // same-day; SAHMREALTIME is revision-proof by construction but still waits
 // for the monthly jobs report. Falling back to these keeps the
 // publication-lag correction even where first prints are unavailable.
+// Final when published, so a vintage fetch would tell us nothing: these are
+// not "contaminated" when they fall back, they simply need a lag.
+const NEVER_REVISED = ['GS10', 'TB3MS', 'DGS10', 'BAMLH0A0HYM2', 'SAHMREALTIME'];
+
 const FALLBACK_LAG_DAYS = {
   GS10: 5, TB3MS: 1, DGS10: 1, BAMLH0A0HYM2: 1, SAHMREALTIME: 34,
   CFNAI: 52, PERMIT: 45, UMCSENT: 55, INDPRO: 45, RECPROUSM156N: 55,
@@ -1230,6 +1234,29 @@ function zKnownAt(id, arr, dateStr, n, minN) {
   return std > 0 ? (vals[0] - mean) / std : 0;
 }
 
+// Series scored by each composite. The two charts reach back different
+// distances, because the binding constraint is whichever series ALFRED
+// covers least: for recession that is RECPROUSM156N (vintages from 2012),
+// for hardship the quarterly earnings series (2015). Reporting one mixed
+// date would understate the recession chart.
+const RECESSION_SCORED = ['GS10','TB3MS','NFCI','DRTSCILM','SAHMREALTIME','CFNAI',
+  'PERMIT','UMCSENT','CP','INDPRO','RECPROUSM156N','BAMLH0A0HYM2','ICSA'];
+const HARDSHIP_SCORED = ['W875RX1','PSAVERT','LNS12032194','DRCCLACBS','RSXFS',
+  'CIVPART','UMCSENT','LES1252881600Q'];
+
+// The earliest month from which every revised series in `ids` has first
+// prints — the point before which that chart is no longer revision-honest.
+// Never-revised series impose no constraint: there is nothing to be honest
+// about.
+function revisionHonestFrom(ids) {
+  const starts = (ids || Object.keys(vintageCoverage))
+    .map(id => vintageCoverage[id])
+    .filter(c => c && c.revisionHonest && c.firstPeriod)
+    .map(c => c.firstPeriod);
+  if (!starts.length) return null;
+  return starts.sort()[starts.length - 1];
+}
+
 // Tell the reader how far back the reconstruction is actually
 // revision-honest. Before that point some series fall back to today's
 // revised values, which flatters the backtest, so it should not be
@@ -1244,23 +1271,23 @@ function renderVintageNote() {
     el.textContent = 'Reconstruction uses latest-vintage data — past scores include revisions and releases not available at the time.';
     return;
   }
-  const from = revisionHonestFrom();
-  const fromLabel = from
-    ? new Date(from + 'T00:00:00Z').toLocaleDateString(undefined, { year: 'numeric', month: 'short', timeZone: 'UTC' })
+  const label = d => d
+    ? new Date(d + 'T00:00:00Z').toLocaleDateString(undefined, { year: 'numeric', month: 'short', timeZone: 'UTC' })
     : null;
+  const rec = label(revisionHonestFrom(RECESSION_SCORED));
+  const hard = HARDSHIP_ENABLED ? label(revisionHonestFrom(HARDSHIP_SCORED)) : null;
+  const parts = [`Reconstruction uses first-release values, release-date aware · ${honest}/${total} series`];
+  if (rec) parts.push(`revision-honest from ${rec}${hard && hard !== rec ? ` (hardship ${hard})` : ''}`);
+  parts.push('earlier months fall back to latest vintage');
+  // A scored series with no vintages at all is revision-contaminated across
+  // the whole range, not just before the cutoff. Saying "revision-honest
+  // from <date>" without naming it would overclaim.
+  const scored = HARDSHIP_ENABLED ? RECESSION_SCORED.concat(HARDSHIP_SCORED) : RECESSION_SCORED;
+  const contaminated = [...new Set(scored)].filter(id => vintageCoverage[id] && !vintageCoverage[id].revisionHonest
+    && !(FALLBACK_LAG_DAYS[id] !== undefined && NEVER_REVISED.includes(id)));
+  if (contaminated.length) parts.push(`${contaminated.join(', ')} on latest vintage throughout`);
   el.style.display = '';
-  el.textContent = `Reconstruction uses first-release values, release-date aware · ${honest}/${total} series`
-    + (fromLabel ? ` · fully revision-honest from ${fromLabel}; earlier months fall back to latest vintage` : '');
-}
-
-// The earliest month from which every revised series has first prints — the
-// point before which the chart is no longer revision-honest.
-function revisionHonestFrom() {
-  const starts = Object.values(vintageCoverage)
-    .filter(c => c.revisionHonest && c.firstPeriod)
-    .map(c => c.firstPeriod);
-  if (!starts.length) return null;
-  return starts.sort()[starts.length - 1];
+  el.textContent = parts.join(' · ');
 }
 
 function computeCompositeForDate(dateStr, h) {

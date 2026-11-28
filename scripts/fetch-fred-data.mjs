@@ -98,17 +98,27 @@ const NO_REVISION_LAG_DAYS = { GS10: 5, TB3MS: 1, DGS10: 1, BAMLH0A0HYM2: 1, SAH
 // Series that ARE revised and are scored in a composite, so the backtest
 // needs their first prints. Keyed by the limit used for the hist groups.
 const VINTAGE_SERIES = {
-  NFCI: 2800, DRTSCILM: 200, CFNAI: 600, PERMIT: 600, UMCSENT: 600, CP: 200,
-  INDPRO: 600, RECPROUSM156N: 600, ICSA: 3000,
-  W875RX1: 600, PSAVERT: 600, LNS12032194: 600, DRCCLACBS: 200, RSXFS: 600,
-  CIVPART: 600, LES1252881600Q: 200,
+  NFCI: [900, 500, 300], DRTSCILM: [200, 100], CFNAI: [600, 300], PERMIT: [600, 300],
+  UMCSENT: [600, 300], CP: [200, 100], INDPRO: [600, 300], RECPROUSM156N: [600, 300],
+  ICSA: [3000, 1200, 600],
+  W875RX1: [600, 300], PSAVERT: [600, 300], LNS12032194: [600, 300],
+  DRCCLACBS: [200, 100], RSXFS: [600, 300], CIVPART: [600, 300],
+  LES1252881600Q: [200, 100],
 };
 
 const dayDiff = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000);
 
 // Rows are [observationDate, firstPublishedValue, lagDaysToFirstRelease].
 // Tuples rather than objects: this is the bulk of the snapshot now.
-async function fetchVintage(seriesId, limit, attempt = 1) {
+// Vintage queries are far more expensive server-side than plain observation
+// fetches: FRED walks every vintage of the series. NFCI at 2800 weekly
+// periods reliably times out with a 504, and three retries at the same size
+// cost three minutes of the job for nothing. So on failure we retry SMALLER
+// rather than just waiting: a shorter vintage history still covers the span
+// the other series can reach (ALFRED mostly starts around 2010 here), and a
+// short history beats none at all.
+async function fetchVintage(seriesId, limits, attempt = 1) {
+  const limit = limits[Math.min(attempt - 1, limits.length - 1)];
   const url = `${FRED_URL}?series_id=${seriesId}&api_key=${API_KEY}&file_type=json`
     + `&output_type=4&realtime_start=1776-07-04&realtime_end=9999-12-31`
     + `&sort_order=desc&limit=${limit}`;
@@ -137,9 +147,10 @@ async function fetchVintage(seriesId, limit, attempt = 1) {
     if (!rows.length) throw new Error('no usable vintage rows');
     return rows;
   } catch (e) {
-    if (attempt < 3) {
-      await sleep(attempt * 2000);
-      return fetchVintage(seriesId, limit, attempt + 1);
+    if (attempt < limits.length) {
+      console.warn(`vintage/${seriesId}: ${e.message} at limit ${limit} — retrying at ${limits[attempt]}`);
+      await sleep(1000);
+      return fetchVintage(seriesId, limits, attempt + 1);
     }
     throw new Error(`${seriesId} vintage: ${e.message}`);
   }
@@ -195,9 +206,9 @@ for (const [group, limits] of Object.entries(GROUPS)) {
 // scoring for that series and says so, which is the behaviour we had
 // before. Carrying the previous snapshot's vintage rows is safe because
 // first releases, unlike current values, never change once published.
-for (const [seriesId, limit] of Object.entries(VINTAGE_SERIES)) {
+for (const [seriesId, limits] of Object.entries(VINTAGE_SERIES)) {
   try {
-    const rows = await fetchVintage(seriesId, limit);
+    const rows = await fetchVintage(seriesId, limits);
     snapshot.vintage[seriesId] = rows;
     // rows are sort_order=desc, so the oldest period is last.
     const oldest = rows[rows.length - 1], newest = rows[0];
