@@ -97,13 +97,18 @@ const NO_REVISION_LAG_DAYS = { GS10: 5, TB3MS: 1, DGS10: 1, BAMLH0A0HYM2: 1, SAH
 
 // Series that ARE revised and are scored in a composite, so the backtest
 // needs their first prints. Keyed by the limit used for the hist groups.
+// Each entry is a ladder of attempts, cheapest-correct first. Only the
+// weekly-revised NFCI needs a narrowed window; everything else answers fine
+// over full history. Keep ladders short — each failed step costs a 60s
+// timeout on the daily job.
+const FULL = l => [{ limit: l }];
 const VINTAGE_SERIES = {
-  NFCI: [900, 500, 300], DRTSCILM: [200, 100], CFNAI: [600, 300], PERMIT: [600, 300],
-  UMCSENT: [600, 300], CP: [200, 100], INDPRO: [600, 300], RECPROUSM156N: [600, 300],
-  ICSA: [3000, 1200, 600],
-  W875RX1: [600, 300], PSAVERT: [600, 300], LNS12032194: [600, 300],
-  DRCCLACBS: [200, 100], RSXFS: [600, 300], CIVPART: [600, 300],
-  LES1252881600Q: [200, 100],
+  NFCI: [{ limit: 900 }, { limit: 600, from: '2015-01-01' }],
+  DRTSCILM: FULL(200), CFNAI: FULL(600), PERMIT: FULL(600), UMCSENT: FULL(600),
+  CP: FULL(200), INDPRO: FULL(600), RECPROUSM156N: FULL(600), ICSA: FULL(3000),
+  W875RX1: FULL(600), PSAVERT: FULL(600), LNS12032194: FULL(600),
+  DRCCLACBS: FULL(200), RSXFS: FULL(600), CIVPART: FULL(600),
+  LES1252881600Q: FULL(200),
 };
 
 const dayDiff = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000);
@@ -111,17 +116,25 @@ const dayDiff = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000)
 // Rows are [observationDate, firstPublishedValue, lagDaysToFirstRelease].
 // Tuples rather than objects: this is the bulk of the snapshot now.
 // Vintage queries are far more expensive server-side than plain observation
-// fetches: FRED walks every vintage of the series. NFCI at 2800 weekly
-// periods reliably times out with a 504, and three retries at the same size
-// cost three minutes of the job for nothing. So on failure we retry SMALLER
-// rather than just waiting: a shorter vintage history still covers the span
-// the other series can reach (ALFRED mostly starts around 2010 here), and a
-// short history beats none at all.
-async function fetchVintage(seriesId, limits, attempt = 1) {
-  const limit = limits[Math.min(attempt - 1, limits.length - 1)];
+// fetches: FRED walks every vintage of the series. NFCI is weekly AND
+// revised weekly, so ALFRED holds ~800 vintages of it and the query times
+// out (HTTP 504) after 60s.
+//
+// `limit` does NOT help. It caps the rows returned, not the vintages walked:
+// NFCI 504s identically at 900, 500 and 300. What actually reduces the work
+// is narrowing the REAL-TIME window, which is what each step below does.
+//
+// Caveat: with a narrowed window, output_type=4 reports the first release
+// *within that window*, so a period published before realtime_start would
+// come back with its value as of realtime_start, not its true first print.
+// We therefore drop any period whose release predates the window rather
+// than pass off a revised value as a first print.
+async function fetchVintage(seriesId, steps, attempt = 1) {
+  const step = steps[Math.min(attempt - 1, steps.length - 1)];
+  const rtStart = step.from || '1776-07-04';
   const url = `${FRED_URL}?series_id=${seriesId}&api_key=${API_KEY}&file_type=json`
-    + `&output_type=4&realtime_start=1776-07-04&realtime_end=9999-12-31`
-    + `&sort_order=desc&limit=${limit}`;
+    + `&output_type=4&realtime_start=${rtStart}&realtime_end=9999-12-31`
+    + `&sort_order=desc&limit=${step.limit}`;
   try {
     const res = await fetch(url, { headers: { 'User-Agent': 'recession-risk-monitor' } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -134,23 +147,26 @@ async function fetchVintage(seriesId, limits, attempt = 1) {
     // each observation should carry its own initial-release date, so a
     // single distinct realtime_start across hundreds of periods means we
     // got a flat current-vintage response, not vintages. Better to fail and
-    // fall back to the old behaviour than to publish a chart that claims to
-    // be revision-honest and is not.
+    // fall back than to publish a chart that claims to be revision-honest
+    // and is not.
     const distinct = new Set(obs.map(o => o.realtime_start)).size;
     if (distinct < 2) throw new Error(`realtime_start not vintage-bearing (${distinct} distinct)`);
 
     const rows = obs
       .filter(o => o.realtime_start && o.realtime_start !== '9999-12-31')
+      // Only keep periods first released inside the window we asked for.
+      .filter(o => !step.from || o.realtime_start > step.from)
       .map(o => [o.date, parseFloat(o.value), dayDiff(o.realtime_start, o.date)])
       // A negative lag would mean published before the period it describes.
       .filter(r => Number.isFinite(r[1]) && Number.isFinite(r[2]) && r[2] >= 0);
     if (!rows.length) throw new Error('no usable vintage rows');
     return rows;
   } catch (e) {
-    if (attempt < limits.length) {
-      console.warn(`vintage/${seriesId}: ${e.message} at limit ${limit} — retrying at ${limits[attempt]}`);
+    if (attempt < steps.length) {
+      const next = steps[attempt];
+      console.warn(`vintage/${seriesId}: ${e.message} (window from ${rtStart}) — retrying from ${next.from || 'start'}`);
       await sleep(1000);
-      return fetchVintage(seriesId, limits, attempt + 1);
+      return fetchVintage(seriesId, steps, attempt + 1);
     }
     throw new Error(`${seriesId} vintage: ${e.message}`);
   }
@@ -206,9 +222,9 @@ for (const [group, limits] of Object.entries(GROUPS)) {
 // scoring for that series and says so, which is the behaviour we had
 // before. Carrying the previous snapshot's vintage rows is safe because
 // first releases, unlike current values, never change once published.
-for (const [seriesId, limits] of Object.entries(VINTAGE_SERIES)) {
+for (const [seriesId, steps] of Object.entries(VINTAGE_SERIES)) {
   try {
-    const rows = await fetchVintage(seriesId, limits);
+    const rows = await fetchVintage(seriesId, steps);
     snapshot.vintage[seriesId] = rows;
     // rows are sort_order=desc, so the oldest period is last.
     const oldest = rows[rows.length - 1], newest = rows[0];
