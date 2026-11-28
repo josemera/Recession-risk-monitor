@@ -527,6 +527,7 @@ body::before{
       <canvas id="chartCrosshair" style="position:absolute;top:0;left:36px;right:0;bottom:0;width:calc(100% - 36px);height:100%;pointer-events:none;z-index:3;"></canvas>
     </div>
     <div class="chart-scroll-hint">← scroll to pan · 14px per month · drag to scroll →</div>
+      <div class="chart-scroll-hint" id="vintageNote" style="display:none"></div>
     <div class="chart-hover-tip" id="chartHoverTip"></div>
   </div>
 
@@ -796,6 +797,9 @@ async function loadFromSnapshot() {
   liveData.DGS10_MON = dailyToMonthly(liveData.DGS10, 24);
   liveData.TB3MS_MON = dailyToMonthly(liveData.TB3MS, 24);
   histData = snap.hist || {};
+  // Must precede both reconstructions: they score every past month through
+  // the vintage index built here.
+  buildVintageIndex(snap);
   histScores = reconstructHistory(histData);
   if (HARDSHIP_ENABLED) {
     hardshipLiveData = snap.hardshipLive || {};
@@ -804,6 +808,7 @@ async function loadFromSnapshot() {
   }
   snapshotMode = true;
   renderAll();
+  renderVintageNote();
   // A series FRED did not return is either carried over from the previous
   // snapshot (stale) or absent entirely (partial). Report the difference.
   const missing = (snap.failed || []).length;
@@ -1114,30 +1119,179 @@ function computeHardshipIndicators(data) {
   return inds;
 }
 
+// ── VINTAGE-AWARE HISTORY ───────────────────────────────────────────────
+// The backtest must score a past month using only what an observer had in
+// that month: the FIRST published value for each period, and only once its
+// release date had passed. snapshot.vintage carries first prints as
+// [observationDate, firstValue, lagDaysToRelease]; see
+// scripts/fetch-fred-data.mjs.
+//
+// Two different questions get asked of this data, and they are not the same:
+//
+//   knownAt(id, date)  — the latest period PUBLISHED by `date`. Indexed by
+//                        release date, because in Sep 2026 the newest
+//                        industrial production you hold is August's.
+//   atPeriod(id, date) — the first print FOR period `date`, used for the
+//                        year-ago leg of a YoY. Indexed by period; its
+//                        publication is implied by the current leg existing.
+let vintageIndex = {};   // id -> { byRelease: [[releaseDate, value], …], byPeriod: [[period, value], …] }
+let vintageLag = {};     // id -> publication lag in days, for never-revised series
+let vintageCoverage = {}; // id -> { revisionHonest, firstPeriod } for the chart's honesty marker
+
+// Publication lags for series we do not vintage-fetch. Market rates settle
+// same-day; SAHMREALTIME is revision-proof by construction but still waits
+// for the monthly jobs report. Falling back to these keeps the
+// publication-lag correction even where first prints are unavailable.
+const FALLBACK_LAG_DAYS = {
+  GS10: 5, TB3MS: 1, DGS10: 1, BAMLH0A0HYM2: 1, SAHMREALTIME: 34,
+  CFNAI: 52, PERMIT: 45, UMCSENT: 55, INDPRO: 45, RECPROUSM156N: 55,
+  W875RX1: 55, PSAVERT: 55, LNS12032194: 34, DRCCLACBS: 60, RSXFS: 45,
+  CIVPART: 34, LES1252881600Q: 45, CP: 85, DRTSCILM: 45, NFCI: 3, ICSA: 5,
+};
+
+function shiftDays(dateStr, days) {
+  const d = new Date(dateStr + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+// Precompute release dates once per load rather than per chart point: this
+// runs across ~430 months x ~20 series.
+function buildVintageIndex(snap) {
+  vintageIndex = {};
+  vintageCoverage = {};
+  vintageLag = Object.assign({}, FALLBACK_LAG_DAYS, snap.noRevisionLag || {});
+  const vintage = snap.vintage || {};
+  for (const [id, rows] of Object.entries(vintage)) {
+    if (!Array.isArray(rows) || !rows.length) continue;
+    const byPeriod = rows
+      .map(r => [r[0], r[1]])
+      .sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0));
+    const byRelease = rows
+      .map(r => [shiftDays(r[0], r[2]), r[1]])
+      .sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0));
+    vintageIndex[id] = { byPeriod, byRelease };
+    vintageCoverage[id] = { revisionHonest: true, firstPeriod: byPeriod[byPeriod.length - 1][0] };
+  }
+}
+
+// Latest value published on or before dateStr.
+function knownAt(id, arr, dateStr) {
+  const idx = vintageIndex[id];
+  if (idx) {
+    for (const [release, value] of idx.byRelease) {
+      if (release <= dateStr) return value;
+    }
+    return null;
+  }
+  // No first prints: current vintage, but still withheld until its
+  // estimated release date. Revision-contaminated, and flagged as such.
+  if (!vintageCoverage[id]) vintageCoverage[id] = { revisionHonest: false, firstPeriod: null };
+  const lag = vintageLag[id] || 0;
+  if (!arr) return null;
+  for (const row of arr) {
+    if (shiftDays(row.date, lag) <= dateStr) return row.value;
+  }
+  return null;
+}
+
+// First print for the latest period at or before periodStr.
+function atPeriod(id, arr, periodStr) {
+  const idx = vintageIndex[id];
+  if (idx) {
+    for (const [period, value] of idx.byPeriod) {
+      if (period <= periodStr) return value;
+    }
+    return null;
+  }
+  return getAsOf(arr, periodStr);
+}
+
+// Trailing window of first prints published by dateStr, newest first.
+function windowKnownAt(id, arr, dateStr, n) {
+  const idx = vintageIndex[id];
+  if (idx) {
+    const out = [];
+    for (const [release, value] of idx.byRelease) {
+      if (release <= dateStr) { out.push(value); if (out.length >= n) break; }
+    }
+    return out;
+  }
+  const lag = vintageLag[id] || 0;
+  return getWindowBefore(arr, shiftDays(dateStr, -lag), n);
+}
+
+// z-score of the newest known value against its own trailing window.
+function zKnownAt(id, arr, dateStr, n, minN) {
+  const vals = windowKnownAt(id, arr, dateStr, n);
+  if (vals.length < minN) return null;
+  const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+  const std = Math.sqrt(vals.map(v => (v - mean) ** 2).reduce((a, b) => a + b, 0) / vals.length);
+  return std > 0 ? (vals[0] - mean) / std : 0;
+}
+
+// Tell the reader how far back the reconstruction is actually
+// revision-honest. Before that point some series fall back to today's
+// revised values, which flatters the backtest, so it should not be
+// presented as if it were a real-time signal.
+function renderVintageNote() {
+  const el = document.getElementById('vintageNote');
+  if (!el) return;
+  const honest = Object.values(vintageCoverage).filter(c => c.revisionHonest).length;
+  const total = Object.keys(vintageCoverage).length;
+  if (!honest) {
+    el.style.display = '';
+    el.textContent = 'Reconstruction uses latest-vintage data — past scores include revisions and releases not available at the time.';
+    return;
+  }
+  const from = revisionHonestFrom();
+  const fromLabel = from
+    ? new Date(from + 'T00:00:00Z').toLocaleDateString(undefined, { year: 'numeric', month: 'short', timeZone: 'UTC' })
+    : null;
+  el.style.display = '';
+  el.textContent = `Reconstruction uses first-release values, release-date aware · ${honest}/${total} series`
+    + (fromLabel ? ` · fully revision-honest from ${fromLabel}; earlier months fall back to latest vintage` : '');
+}
+
+// The earliest month from which every revised series has first prints — the
+// point before which the chart is no longer revision-honest.
+function revisionHonestFrom() {
+  const starts = Object.values(vintageCoverage)
+    .filter(c => c.revisionHonest && c.firstPeriod)
+    .map(c => c.firstPeriod);
+  if (!starts.length) return null;
+  return starts.sort()[starts.length - 1];
+}
+
 function computeCompositeForDate(dateStr, h) {
   const scores = [];
   try {
-    const spread = getAsOf(h.GS10, dateStr) !== null && getAsOf(h.TB3MS, dateStr) !== null ? getAsOf(h.GS10, dateStr) - getAsOf(h.TB3MS, dateStr) : null;
+    const gs10 = knownAt('GS10', h.GS10, dateStr), tb3 = knownAt('TB3MS', h.TB3MS, dateStr);
+    const spread = gs10 !== null && tb3 !== null ? gs10 - tb3 : null;
     scores.push(spread !== null ? scoreLinear(spread, -1.5, 2.5) : 50);
-    scores.push(getAsOf(h.NFCI, dateStr) !== null ? scoreLinear(-getAsOf(h.NFCI, dateStr), -2.0, 0.5) : 50);
-    scores.push(getAsOf(h.DRTSCILM, dateStr) !== null ? scoreLinear(-getAsOf(h.DRTSCILM, dateStr), -50, 30) : 50);
-    scores.push(getAsOf(h.SAHMREALTIME, dateStr) !== null ? scoreLinear(-getAsOf(h.SAHMREALTIME, dateStr), -0.6, 0.1) : 50);
-    scores.push(getAsOf(h.CFNAI, dateStr) !== null ? scoreLinear(getAsOf(h.CFNAI, dateStr), -2.0, 0.5) : 50);
-    const permit0 = getAsOf(h.PERMIT, dateStr), permit12 = getAsOf(h.PERMIT, offsetDate(dateStr, -12));
+    const nfci = knownAt('NFCI', h.NFCI, dateStr);
+    scores.push(nfci !== null ? scoreLinear(-nfci, -2.0, 0.5) : 50);
+    const drts = knownAt('DRTSCILM', h.DRTSCILM, dateStr);
+    scores.push(drts !== null ? scoreLinear(-drts, -50, 30) : 50);
+    const sahm = knownAt('SAHMREALTIME', h.SAHMREALTIME, dateStr);
+    scores.push(sahm !== null ? scoreLinear(-sahm, -0.6, 0.1) : 50);
+    const cfnai = knownAt('CFNAI', h.CFNAI, dateStr);
+    scores.push(cfnai !== null ? scoreLinear(cfnai, -2.0, 0.5) : 50);
+    const permit0 = knownAt('PERMIT', h.PERMIT, dateStr);
+    const permit12 = atPeriod('PERMIT', h.PERMIT, offsetDate(dateStr, -12));
     scores.push(permit0 && permit12 ? scoreLinear((permit0 / permit12 - 1) * 100, -20, 15) : 50);
-    const sentVals = getWindowBefore(h.UMCSENT, dateStr, 120);
-    if (sentVals.length >= 12) {
-      const mean = sentVals.reduce((a, b) => a + b, 0) / sentVals.length;
-      const std = Math.sqrt(sentVals.map(v => (v - mean) ** 2).reduce((a, b) => a + b, 0) / sentVals.length);
-      scores.push(scoreLinear(std > 0 ? (sentVals[0] - mean) / std : 0, -2.5, 1.5));
-    } else scores.push(50);
-    const cp0 = getAsOf(h.CP, dateStr), cp4 = getAsOf(h.CP, offsetDate(dateStr, -12));
+    const sentZ = zKnownAt('UMCSENT', h.UMCSENT, dateStr, 120, 12);
+    scores.push(sentZ !== null ? scoreLinear(sentZ, -2.5, 1.5) : 50);
+    const cp0 = knownAt('CP', h.CP, dateStr), cp4 = atPeriod('CP', h.CP, offsetDate(dateStr, -12));
     scores.push(cp0 && cp4 ? scoreLinear((cp0 / cp4 - 1) * 100, -10, 10) : 50);
-    const ip0 = getAsOf(h.INDPRO, dateStr), ip6 = getAsOf(h.INDPRO, offsetDate(dateStr, -6));
+    const ip0 = knownAt('INDPRO', h.INDPRO, dateStr), ip6 = atPeriod('INDPRO', h.INDPRO, offsetDate(dateStr, -6));
     scores.push(ip0 && ip6 ? scoreLinear((ip0 / ip6 - 1) * 100, -4, 3) : 50);
-    scores.push(getAsOf(h.RECPROUSM156N, dateStr) !== null ? scoreLinear(-getAsOf(h.RECPROUSM156N, dateStr), -80, 15) : 50);
-    scores.push(getAsOf(h.BAMLH0A0HYM2, dateStr) !== null ? scoreLinear(-getAsOf(h.BAMLH0A0HYM2, dateStr), -15, -3) : 50);
-    scores.push(getAsOf(h.ICSA, dateStr) !== null ? scoreLinear(-getAsOf(h.ICSA, dateStr), -600000, -200000) : 50);
+    const recpro = knownAt('RECPROUSM156N', h.RECPROUSM156N, dateStr);
+    scores.push(recpro !== null ? scoreLinear(-recpro, -80, 15) : 50);
+    const hy = knownAt('BAMLH0A0HYM2', h.BAMLH0A0HYM2, dateStr);
+    scores.push(hy !== null ? scoreLinear(-hy, -15, -3) : 50);
+    const icsa = knownAt('ICSA', h.ICSA, dateStr);
+    scores.push(icsa !== null ? scoreLinear(-icsa, -600000, -200000) : 50);
     return Math.round(scores.reduce((sum, score, i) => sum + score * WEIGHTS[i], 0));
   } catch (e) {
     return null;
@@ -1147,21 +1301,24 @@ function computeCompositeForDate(dateStr, h) {
 function computeHardshipForDate(dateStr, h) {
   const scores = [];
   try {
-    const inc0 = getAsOf(h.W875RX1, dateStr), inc12 = getAsOf(h.W875RX1, offsetDate(dateStr, -12));
+    const inc0 = knownAt('W875RX1', h.W875RX1, dateStr);
+    const inc12 = atPeriod('W875RX1', h.W875RX1, offsetDate(dateStr, -12));
     scores.push(inc0 && inc12 ? scoreLinear((inc0 / inc12 - 1) * 100, -5, 5) : 50);
-    scores.push(getAsOf(h.PSAVERT, dateStr) !== null ? scoreLinear(getAsOf(h.PSAVERT, dateStr), 2, 10) : 50);
-    scores.push(getAsOf(h.LNS12032194, dateStr) !== null ? scoreLinear(-getAsOf(h.LNS12032194, dateStr), -10000, -3000) : 50);
-    scores.push(getAsOf(h.DRCCLACBS, dateStr) !== null ? scoreLinear(-getAsOf(h.DRCCLACBS, dateStr), -10, -1) : 50);
-    const rs0 = getAsOf(h.RSXFS, dateStr), rs12 = getAsOf(h.RSXFS, offsetDate(dateStr, -12));
+    const sav = knownAt('PSAVERT', h.PSAVERT, dateStr);
+    scores.push(sav !== null ? scoreLinear(sav, 2, 10) : 50);
+    const u = knownAt('LNS12032194', h.LNS12032194, dateStr);
+    scores.push(u !== null ? scoreLinear(-u, -10000, -3000) : 50);
+    const cc = knownAt('DRCCLACBS', h.DRCCLACBS, dateStr);
+    scores.push(cc !== null ? scoreLinear(-cc, -10, -1) : 50);
+    const rs0 = knownAt('RSXFS', h.RSXFS, dateStr);
+    const rs12 = atPeriod('RSXFS', h.RSXFS, offsetDate(dateStr, -12));
     scores.push(rs0 && rs12 ? scoreLinear((rs0 / rs12 - 1) * 100, -8, 6) : 50);
-    scores.push(getAsOf(h.CIVPART, dateStr) !== null ? scoreLinear(getAsOf(h.CIVPART, dateStr), 60, 68) : 50);
-    const sentVals = getWindowBefore(h.UMCSENT, dateStr, 120);
-    if (sentVals.length >= 12) {
-      const mean = sentVals.reduce((a, b) => a + b, 0) / sentVals.length;
-      const std = Math.sqrt(sentVals.map(v => (v - mean) ** 2).reduce((a, b) => a + b, 0) / sentVals.length);
-      scores.push(scoreLinear(std > 0 ? (sentVals[0] - mean) / std : 0, -2.5, 1.5));
-    } else scores.push(50);
-    const earn0 = getAsOf(h.LES1252881600Q, dateStr), earn4 = getAsOf(h.LES1252881600Q, offsetDate(dateStr, -12));
+    const part = knownAt('CIVPART', h.CIVPART, dateStr);
+    scores.push(part !== null ? scoreLinear(part, 60, 68) : 50);
+    const sentZ = zKnownAt('UMCSENT', h.UMCSENT, dateStr, 120, 12);
+    scores.push(sentZ !== null ? scoreLinear(sentZ, -2.5, 1.5) : 50);
+    const earn0 = knownAt('LES1252881600Q', h.LES1252881600Q, dateStr);
+    const earn4 = atPeriod('LES1252881600Q', h.LES1252881600Q, offsetDate(dateStr, -12));
     scores.push(earn0 && earn4 ? scoreLinear((earn0 / earn4 - 1) * 100, -4, 4) : 50);
     return Math.round(scores.reduce((sum, score, i) => sum + score * HARDSHIP_WEIGHTS[i], 0));
   } catch (e) {

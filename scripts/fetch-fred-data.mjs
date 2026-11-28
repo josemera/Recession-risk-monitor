@@ -72,6 +72,79 @@ async function fetchSeries(seriesId, limit, attempt = 1) {
   }
 }
 
+// ── VINTAGE (FIRST-RELEASE) DATA ─────────────────────────────────────────
+// The historical chart reconstructs past composite scores. Scoring a past
+// month with today's numbers is look-ahead bias twice over:
+//
+//   1. Revision bias — today's value for Aug 2026 is not what was printed
+//      in Aug 2026. INDPRO's whole history shifted ~1 index point in the
+//      2026 annual benchmark revision; the NY Fed recession probability for
+//      Aug 2026 went 0.62% -> 0.20%.
+//   2. Publication-lag bias — Aug's industrial production is not published
+//      until mid-September, so an observer in August did not have it at all.
+//
+// FRED's output_type=4 ("Observations, Initial Release Only") fixes both in
+// one call: it returns each period's FIRST published value, and that
+// observation's realtime_start is the date it was first published. We store
+// the value plus the lag in days, and the chart only uses an observation
+// once its release date has passed.
+//
+// Series that are never revised don't need a vintage fetch — only a
+// publication lag. Market rates are effectively same-day; SAHMREALTIME is
+// revision-proof by construction (that is the point of the real-time
+// variant), it just lands with the monthly jobs report.
+const NO_REVISION_LAG_DAYS = { GS10: 5, TB3MS: 1, DGS10: 1, BAMLH0A0HYM2: 1, SAHMREALTIME: 34 };
+
+// Series that ARE revised and are scored in a composite, so the backtest
+// needs their first prints. Keyed by the limit used for the hist groups.
+const VINTAGE_SERIES = {
+  NFCI: 2800, DRTSCILM: 200, CFNAI: 600, PERMIT: 600, UMCSENT: 600, CP: 200,
+  INDPRO: 600, RECPROUSM156N: 600, ICSA: 3000,
+  W875RX1: 600, PSAVERT: 600, LNS12032194: 600, DRCCLACBS: 200, RSXFS: 600,
+  CIVPART: 600, LES1252881600Q: 200,
+};
+
+const dayDiff = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000);
+
+// Rows are [observationDate, firstPublishedValue, lagDaysToFirstRelease].
+// Tuples rather than objects: this is the bulk of the snapshot now.
+async function fetchVintage(seriesId, limit, attempt = 1) {
+  const url = `${FRED_URL}?series_id=${seriesId}&api_key=${API_KEY}&file_type=json`
+    + `&output_type=4&realtime_start=1776-07-04&realtime_end=9999-12-31`
+    + `&sort_order=desc&limit=${limit}`;
+  try {
+    const res = await fetch(url, { headers: { 'User-Agent': 'recession-risk-monitor' } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    if (json.error_message) throw new Error(`FRED: ${json.error_message}`);
+    const obs = (json.observations || []).filter(o => o.value !== '.' && o.value !== '');
+    if (!obs.length) throw new Error('no observations');
+
+    // Guard the assumption this whole feature rests on. With output_type=4
+    // each observation should carry its own initial-release date, so a
+    // single distinct realtime_start across hundreds of periods means we
+    // got a flat current-vintage response, not vintages. Better to fail and
+    // fall back to the old behaviour than to publish a chart that claims to
+    // be revision-honest and is not.
+    const distinct = new Set(obs.map(o => o.realtime_start)).size;
+    if (distinct < 2) throw new Error(`realtime_start not vintage-bearing (${distinct} distinct)`);
+
+    const rows = obs
+      .filter(o => o.realtime_start && o.realtime_start !== '9999-12-31')
+      .map(o => [o.date, parseFloat(o.value), dayDiff(o.realtime_start, o.date)])
+      // A negative lag would mean published before the period it describes.
+      .filter(r => Number.isFinite(r[1]) && Number.isFinite(r[2]) && r[2] >= 0);
+    if (!rows.length) throw new Error('no usable vintage rows');
+    return rows;
+  } catch (e) {
+    if (attempt < 3) {
+      await sleep(attempt * 2000);
+      return fetchVintage(seriesId, limit, attempt + 1);
+    }
+    throw new Error(`${seriesId} vintage: ${e.message}`);
+  }
+}
+
 // Previous snapshot, used to fill in any series FRED does not return this
 // run. A series that fails keeps yesterday's observations instead of
 // disappearing from the dashboard, and is reported as stale.
@@ -82,7 +155,12 @@ try {
   console.log('No previous snapshot to fall back on — this is a first run.');
 }
 
-const snapshot = { generatedAt: new Date().toISOString(), failed: [], stale: [] };
+const snapshot = {
+  generatedAt: new Date().toISOString(), failed: [], stale: [],
+  // First-release values for the backtest, plus per-series coverage so the
+  // chart can show where revision-honest history actually begins.
+  vintage: {}, vintageMeta: {}, vintageFailed: [], noRevisionLag: NO_REVISION_LAG_DAYS,
+};
 
 // Preserve the date a series first went stale, so "stale since" reflects the
 // last time the value actually changed rather than the last run.
@@ -112,6 +190,39 @@ for (const [group, limits] of Object.entries(GROUPS)) {
   }
 }
 
+// Fetch first prints for every revised series the composites score. A
+// failure here is not fatal: the chart falls back to current-vintage
+// scoring for that series and says so, which is the behaviour we had
+// before. Carrying the previous snapshot's vintage rows is safe because
+// first releases, unlike current values, never change once published.
+for (const [seriesId, limit] of Object.entries(VINTAGE_SERIES)) {
+  try {
+    const rows = await fetchVintage(seriesId, limit);
+    snapshot.vintage[seriesId] = rows;
+    // rows are sort_order=desc, so the oldest period is last.
+    const oldest = rows[rows.length - 1], newest = rows[0];
+    const lags = rows.map(r => r[2]).sort((a, b) => a - b);
+    snapshot.vintageMeta[seriesId] = {
+      n: rows.length,
+      firstPeriod: oldest[0],
+      lastPeriod: newest[0],
+      medianLagDays: lags[Math.floor(lags.length / 2)],
+      maxLagDays: lags[lags.length - 1],
+    };
+    console.log(`vintage/${seriesId}: ${rows.length} first prints, ${oldest[0]}..${newest[0]}, median lag ${lags[Math.floor(lags.length / 2)]}d`);
+  } catch (e) {
+    const carried = previous?.vintage?.[seriesId];
+    if (carried && carried.length) {
+      snapshot.vintage[seriesId] = carried;
+      snapshot.vintageMeta[seriesId] = previous?.vintageMeta?.[seriesId] || null;
+      console.warn(`VINTAGE STALE ${seriesId}: ${e.message} — kept ${carried.length} previous first prints`);
+    } else {
+      snapshot.vintageFailed.push(seriesId);
+      console.warn(`VINTAGE FAILED ${seriesId}: ${e.message} — chart will score this series on current vintage`);
+    }
+  }
+}
+
 // With the fallback in place this only trips on a first run, or if the
 // previous snapshot was itself broken. Better to keep the old file than to
 // publish a gutted dashboard.
@@ -125,3 +236,4 @@ if (present < expected * 0.8) {
 await mkdir(new URL('../data/', import.meta.url), { recursive: true });
 await writeFile(OUT_PATH, JSON.stringify(snapshot) + '\n');
 console.log(`Wrote ${present}/${expected} series (${snapshot.stale.length} stale, ${snapshot.failed.length} missing) to data/fred-data.json`);
+console.log(`Vintage: ${Object.keys(snapshot.vintage).length}/${Object.keys(VINTAGE_SERIES).length} series carry first prints${snapshot.vintageFailed.length ? ` (no vintage: ${snapshot.vintageFailed.join(', ')})` : ''}.`);

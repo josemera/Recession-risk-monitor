@@ -155,6 +155,33 @@ The app reconstructs both composites in the browser:
 
 Those start dates are determined by series availability, not by UI preference.
 
+### Revisions and look-ahead bias
+
+Most of these indicators are revised after first publication, some heavily.
+Industrial production's entire history shifted by about one index point in
+the 2026 annual benchmark revision; the NY Fed recession probability for
+Aug 2026 was first printed at 0.62% and later revised to 0.20%. Only the
+market series (`GS10`, `TB3MS`, `DGS10`, `BAMLH0A0HYM2`) are final when
+published, and `SAHMREALTIME` is revision-proof by construction.
+
+Scoring a past month with today's numbers would be look-ahead bias twice
+over, so the reconstruction does neither:
+
+- **Revision bias.** The backtest uses each period's *first published*
+  value, fetched via FRED `output_type=4` ("Observations, Initial Release
+  Only"), not the current revised value.
+- **Publication-lag bias.** An observation is withheld until its actual
+  release date. August industrial production is not published until
+  mid-September, so it does not enter an August score.
+
+Live indicator cards are unaffected — they intentionally show the latest
+revised values, which is what "current conditions" means.
+
+Coverage is reported at runtime beneath the chart. Where ALFRED has no
+vintage history for a series, that series falls back to current-vintage
+values with an estimated publication lag, and the note says from which
+month the reconstruction is fully revision-honest.
+
 ---
 
 ## Data Freshness
