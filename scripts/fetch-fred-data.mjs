@@ -101,9 +101,16 @@ const NO_REVISION_LAG_DAYS = { GS10: 5, TB3MS: 1, DGS10: 1, BAMLH0A0HYM2: 1, SAH
 // weekly-revised NFCI needs a narrowed window; everything else answers fine
 // over full history. Keep ladders short — each failed step costs a 60s
 // timeout on the daily job.
+// NFCI is deliberately absent. FRED cannot serve output_type=4 for it:
+// measured 504s at limits 900, 500 and 300 over full history, and again
+// with the real-time window narrowed to 2015. Every attempt costs a 60s
+// gateway timeout on a job that otherwise takes 30s, so we stop asking.
+// NFCI falls back to current-vintage values with a 3-day publication lag,
+// and the chart names it as being on the latest vintage throughout.
+// Its revisions are small in any case (-0.494 -> -0.492 over seven weeks,
+// against a -2.0..0.5 scoring range).
 const FULL = l => [{ limit: l }];
 const VINTAGE_SERIES = {
-  NFCI: [{ limit: 900 }, { limit: 600, from: '2015-01-01' }],
   DRTSCILM: FULL(200), CFNAI: FULL(600), PERMIT: FULL(600), UMCSENT: FULL(600),
   CP: FULL(200), INDPRO: FULL(600), RECPROUSM156N: FULL(600), ICSA: FULL(3000),
   W875RX1: FULL(600), PSAVERT: FULL(600), LNS12032194: FULL(600),

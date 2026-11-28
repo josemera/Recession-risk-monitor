@@ -182,6 +182,20 @@ vintage history for a series, that series falls back to current-vintage
 values with an estimated publication lag, and the note says from which
 month the reconstruction is fully revision-honest.
 
+Measured coverage, from the first live run:
+
+| | revision-honest from | bound by |
+|---|---|---|
+| Recession composite | **Jul 2012** | `RECPROUSM156N` |
+| Hardship composite | **Jan 2015** | `LES1252881600Q` |
+
+Before those dates the chart still corrects for publication lag, but not
+for revisions. `NFCI` is the one scored series with no first prints at
+all: FRED returns HTTP 504 for its `output_type=4` query at every limit
+and real-time window tried, because it is weekly *and* revised weekly, so
+ALFRED holds ~800 vintages to traverse. It is excluded from vintage
+fetching rather than retried, and the chart names it explicitly.
+
 ---
 
 ## Data Freshness
