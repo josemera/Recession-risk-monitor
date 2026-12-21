@@ -1,9 +1,10 @@
 # Recession Risk Monitor
 
-A single-file, browser-based dashboard that combines two related but distinct
+A single-file, browser-based dashboard that combines three related but distinct
 views of the US economy:
 
 - a **12-indicator Recession Risk composite**
+- a **7-indicator Leading composite** (6–12 months ahead)
 - an **8-indicator Economic Hardship composite**
 
 The app runs directly from `index.html` with no backend, no build step, and no
@@ -45,6 +46,7 @@ The dashboard uses the St. Louis Fed's FRED API.
 The top chart is a combined history view. When hardship is enabled, it can show:
 
 - Recession composite score
+- Leading composite score
 - Economic Hardship composite score
 - Implied recession probability
 - Risk threshold line
@@ -56,9 +58,10 @@ The chart always remains combined, regardless of which lower section is active.
 
 ### 2. Toggleable Analysis Section
 
-Below the chart is a single shared content area with two pill-style tabs:
+Below the chart is a single shared content area with three pill-style tabs:
 
 - **Recession Risk**
+- **Leading 6–12 Mo**
 - **Economic Hardship**
 
 Only one is shown at a time.
@@ -109,6 +112,39 @@ recession composite.
 | Smoothed Recession Probability (current month, Chauvet–Piger) | `RECPROUSM156N` |
 | Corporate Credit Spread | `BAA10Y` (history: `BAA10YM`) |
 | Jobless Claims | `ICSA` |
+
+---
+
+## Leading Composite (6–12 Months)
+
+The recession composite mostly measures current conditions. The leading
+composite is a separate, equal-weight average of seven indicators that tend to
+weaken before a recession. It does not feed into the other scores.
+
+| Indicator | Source | Scores 0 at | Scores 100 at |
+|---|---|---|---|
+| Yield curve, 10y–3m | `T10Y3M` (history: `T10Y3MM`) | −1.5% | +2.5% |
+| Single-family permits, YoY, 3-month average | `PERMIT1` | −25% | +15% |
+| Business + household leverage | `NFCINONFINLEVERAGE` | +1.5 | −1.5 |
+| Jobless claims, 4-week average vs a year ago | `ICSA` | +25% | −15% |
+| Philly Fed 6-month outlook, 3-month average | `GAFDFSA066MSFRBPHI` | 0 | 50 |
+| Factory hours, 6-month change, 3-month average | `AWHMAN` | −0.6 hrs | +0.5 hrs |
+| Excess bond premium | [Federal Reserve Board CSV](https://www.federalreserve.gov/econres/notes/feds-notes/ebp_csv.csv) | +0.8% | −0.5% |
+
+A missing indicator is left out of the average; below five, no score is shown.
+In API-key mode the excess bond premium is unavailable, because it is not on
+FRED, so the score uses the other six.
+
+Instead of a fitted probability, the card counts how often a recession began
+within 12 months of past readings in the same range (above 70, 50–70, below
+50). Limits to keep in mind:
+
+- The count starts in 1983 and covers only four recessions.
+- The indicators were chosen with those recessions already known.
+- Leverage and the excess bond premium are re-estimated over their whole
+  history, so past scores use values nobody had at the time.
+- It has given false alarms (1995, 1998, 2022–23) and cannot anticipate a
+  shock such as the 2020 pandemic.
 
 ---
 

@@ -8,7 +8,7 @@
 // The FRED API key comes from the FRED_API_KEY repo secret and never
 // reaches the client.
 //
-// The four groups below mirror loadData()/loadHistory() in index.html.
+// The groups below mirror loadData()/loadHistory() in index.html.
 // Keep them in sync: same series ids, same limits, same key names.
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -41,7 +41,20 @@ const GROUPS = {
     W875RX1: 600, PSAVERT: 600, LNS12032194: 600, DRCCLACBS: 200, RRSFS: 600,
     CIVPART: 600, UMCSENT: 600, LES1252881600Q: 200,
   },
+  leadingLive: {
+    T10Y3M: 760, PERMIT1: 40, NFCINONFINLEVERAGE: 110, ICSA: 170,
+    GAFDFSA066MSFRBPHI: 40, AWHMAN: 40, EBP: 40,
+  },
+  leadingHist: {
+    T10Y3MM: 600, PERMIT1: 600, NFCINONFINLEVERAGE: 2800, ICSA: 3000,
+    GAFDFSA066MSFRBPHI: 600, AWHMAN: 600, EBP: 600,
+  },
 };
+
+// The excess bond premium is Fed staff research, published as a CSV on
+// federalreserve.gov rather than on FRED. Its whole history is re-estimated
+// every month, so no first prints exist for it.
+const EBP_URL = 'https://www.federalreserve.gov/econres/notes/feds-notes/ebp_csv.csv';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -49,11 +62,31 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // more than one group (UMCSENT, TB3MS, …) are only fetched once per limit.
 const cache = new Map();
 
+async function fetchEbp(limit) {
+  const res = await fetch(EBP_URL, { headers: { 'User-Agent': 'recession-risk-monitor' } });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const [header, ...lines] = (await res.text()).trim().split(/\r?\n/);
+  const columns = header.split(',').map(c => c.trim());
+  const dateCol = columns.indexOf('date'), ebpCol = columns.indexOf('ebp');
+  if (dateCol < 0 || ebpCol < 0) throw new Error(`unexpected columns: ${header}`);
+  const rows = lines
+    .map(line => line.split(','))
+    .map(cells => ({ date: cells[dateCol], value: parseFloat(cells[ebpCol]) }))
+    .filter(row => /^\d{4}-\d{2}-\d{2}$/.test(row.date) && Number.isFinite(row.value));
+  if (!rows.length) throw new Error('no usable rows');
+  return rows.sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
+}
+
 async function fetchSeries(seriesId, limit, attempt = 1) {
   const key = `${seriesId}:${limit}`;
   if (cache.has(key)) return cache.get(key);
   const url = `${FRED_URL}?series_id=${seriesId}&api_key=${API_KEY}&file_type=json&sort_order=desc&limit=${limit}`;
   try {
+    if (seriesId === 'EBP') {
+      const rows = await fetchEbp(limit);
+      cache.set(key, rows);
+      return rows;
+    }
     const res = await fetch(url, { headers: { 'User-Agent': 'recession-risk-monitor' } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = await res.json();
@@ -93,7 +126,7 @@ async function fetchSeries(seriesId, limit, attempt = 1) {
 // publication lag. Market rates are effectively same-day; SAHMREALTIME is
 // revision-proof by construction (that is the point of the real-time
 // variant), it just lands with the monthly jobs report.
-const NO_REVISION_LAG_DAYS = { GS10: 5, TB3MS: 1, DGS10: 1, BAA10Y: 1, BAA10YM: 5, SAHMREALTIME: 34 };
+const NO_REVISION_LAG_DAYS = { GS10: 5, TB3MS: 1, DGS10: 1, BAA10Y: 1, BAA10YM: 5, T10Y3M: 1, T10Y3MM: 5, SAHMREALTIME: 34 };
 
 // Series that ARE revised and are scored in a composite, so the backtest
 // needs their first prints. Keyed by the limit used for the hist groups.
@@ -108,14 +141,16 @@ const NO_REVISION_LAG_DAYS = { GS10: 5, TB3MS: 1, DGS10: 1, BAA10Y: 1, BAA10YM: 
 // NFCI falls back to current-vintage values with a 3-day publication lag,
 // and the chart names it as being on the latest vintage throughout.
 // Its revisions are small in any case (-0.494 -> -0.492 over seven weeks,
-// against a -2.0..0.5 scoring range).
+// against a -2.0..0.5 scoring range). NFCINONFINLEVERAGE comes from the same
+// weekly release and is left out for the same reason.
 const FULL = l => [{ limit: l }];
 const VINTAGE_SERIES = {
   DRTSCILM: FULL(200), CFNAI: FULL(600), PERMIT: FULL(600), UMCSENT: FULL(600),
   CP: FULL(200), INDPRO: FULL(600), RECPROUSM156N: FULL(600), ICSA: FULL(3000),
   W875RX1: FULL(600), PSAVERT: FULL(600), LNS12032194: FULL(600),
   DRCCLACBS: FULL(200), RRSFS: FULL(600), CIVPART: FULL(600),
-  LES1252881600Q: FULL(200),
+  LES1252881600Q: FULL(200), PERMIT1: FULL(600), AWHMAN: FULL(600),
+  GAFDFSA066MSFRBPHI: FULL(600),
 };
 
 const dayDiff = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000);
