@@ -598,7 +598,7 @@ body::before{
         <tbody>
           <tr><td>Yield Curve (10y–3m)</td><td>DGS10 − TB3MS</td><td class="wt">18%</td><td>> +1.0%</td><td>0–1%</td><td>< 0% (inverted)</td></tr>
           <tr><td>Financial Conditions (NFCI)</td><td>NFCI</td><td class="wt">13%</td><td>< 0 (loose)</td><td>0–0.5</td><td>> 0.5 (stress)</td></tr>
-          <tr><td>HY Credit Spread</td><td>BAMLH0A0HYM2</td><td class="wt">8%</td><td>< 4%</td><td>4–7%</td><td>> 7% (stress)</td></tr>
+          <tr><td>Corporate Credit Spread</td><td>BAA10Y</td><td class="wt">8%</td><td>< 2%</td><td>2–3%</td><td>> 3% (stress)</td></tr>
           <tr><td>Credit Conditions</td><td>DRTSCILM</td><td class="wt">8%</td><td>< 0 (easing)</td><td>0–20 net tightening</td><td>> 20 tightening</td></tr>
           <tr><td>Sahm Rule (Real-time)</td><td>SAHMREALTIME</td><td class="wt">9%</td><td>< 0.10</td><td>0.10–0.50</td><td>≥ 0.50</td></tr>
           <tr><td>Jobless Claims (4wk avg)</td><td>ICSA</td><td class="wt">7%</td><td>< 250k</td><td>250–400k</td><td>> 400k</td></tr>
@@ -607,7 +607,7 @@ body::before{
           <tr><td>Consumer Sentiment z-score</td><td>UMCSENT</td><td class="wt">6%</td><td>> 0σ</td><td>−1σ to 0σ</td><td>< −1σ</td></tr>
           <tr><td>Corporate Profits YoY</td><td>CP</td><td class="wt">6%</td><td>> 0%</td><td>−5% to 0%</td><td>< −5%</td></tr>
           <tr><td>Industrial Production 6mo</td><td>INDPRO</td><td class="wt">4%</td><td>≥ 0%</td><td>−1% to 0%</td><td>< −1%</td></tr>
-          <tr><td>Recession Probability</td><td>RECPROUSM156N</td><td class="wt">4%</td><td>< 20%</td><td>20–40%</td><td>> 40%</td></tr>
+          <tr><td>Smoothed Recession Probability</td><td>RECPROUSM156N</td><td class="wt">4%</td><td>< 20%</td><td>20–40%</td><td>> 40%</td></tr>
         </tbody>
       </table>
     </div>
@@ -619,7 +619,7 @@ body::before{
           <tr><td>Personal Saving Rate</td><td>PSAVERT</td><td class="wt">12%</td><td>> 7%</td><td>4–7%</td><td>< 4%</td></tr>
           <tr><td>Part-Time for Economic Reasons</td><td>LNS12032194</td><td class="wt">14%</td><td>< 4,000k</td><td>4,000–6,000k</td><td>> 6,000k</td></tr>
           <tr><td>Credit Card Delinquency Rate</td><td>DRCCLACBS</td><td class="wt">13%</td><td>< 2.5%</td><td>2.5–5%</td><td>> 5%</td></tr>
-          <tr><td>Real Retail Sales YoY</td><td>RSXFS</td><td class="wt">14%</td><td>> +2%</td><td>−2% to +2%</td><td>< −2%</td></tr>
+          <tr><td>Real Retail Sales YoY</td><td>RRSFS</td><td class="wt">14%</td><td>> +2%</td><td>−2% to +2%</td><td>< −2%</td></tr>
           <tr><td>Labor Force Participation Rate</td><td>CIVPART</td><td class="wt">12%</td><td>> 63.5%</td><td>62–63.5%</td><td>< 62%</td></tr>
           <tr><td>Consumer Sentiment z-score (Hardship)</td><td>UMCSENT</td><td class="wt">10%</td><td>> 0σ</td><td>−1σ to 0σ</td><td>< −1σ</td></tr>
           <tr><td>Real Median Weekly Earnings YoY</td><td>LES1252881600Q</td><td class="wt">9%</td><td>> +1%</td><td>−1% to +1%</td><td>< −1%</td></tr>
@@ -666,11 +666,12 @@ const HARDSHIP_WEIGHTS = [0.16, 0.12, 0.14, 0.13, 0.14, 0.12, 0.10, 0.09];
 // liveData shape (arrays newest-first):
 // {
 //   DGS10, TB3MS, NFCI, DRTSCILM, SAHMREALTIME, CFNAI, PERMIT, UMCSENT,
-//   CP, INDPRO, RECPROUSM156N, USREC, BAMLH0A0HYM2, ICSA: [{ date, value }]
+//   CP, INDPRO, RECPROUSM156N, USREC, BAA10Y, ICSA: [{ date, value }]
 //   DGS10_MON, TB3MS_MON: [{ date, value }]
 // }
 //
-// histData shape mirrors liveData historical series, except GS10 replaces DGS10.
+// histData shape mirrors liveData historical series, except the monthly GS10
+// and BAA10YM replace the daily DGS10 and BAA10Y.
 //
 // ── HARDSHIP DATA CONTRACT ───────────────────────────────────────────────
 // hardshipLiveData shape (mirrors liveData convention — arrays newest-first):
@@ -679,7 +680,7 @@ const HARDSHIP_WEIGHTS = [0.16, 0.12, 0.14, 0.13, 0.14, 0.12, 0.10, 0.09];
 //   PSAVERT:        [{ date, value }]  // monthly, 24 obs
 //   LNS12032194:    [{ date, value }]  // monthly, 24 obs
 //   DRCCLACBS:      [{ date, value }]  // quarterly, 12 obs
-//   RSXFS:          [{ date, value }]  // monthly, 28 obs
+//   RRSFS:          [{ date, value }]  // monthly, 28 obs
 //   CIVPART:        [{ date, value }]  // monthly, 24 obs
 //   UMCSENT:        [{ date, value }]  // monthly, 144 obs
 //   LES1252881600Q: [{ date, value }]  // quarterly, 12 obs
@@ -875,14 +876,6 @@ function getVal(arr, idx = 0) {
   return arr && arr[idx] ? arr[idx].value : null;
 }
 
-function getAsOf(arr, dateStr) {
-  if (!arr || arr.length === 0) return null;
-  for (const row of arr) {
-    if (row.date <= dateStr) return row.value;
-  }
-  return null;
-}
-
 function offsetDate(dateStr, months) {
   const d = new Date(dateStr.slice(0, 7) + '-15');
   d.setMonth(d.getMonth() + months);
@@ -903,7 +896,7 @@ function hardshipFreshnessDate(seriesId, observationDate) {
     PSAVERT: 55,
     LNS12032194: 34,
     DRCCLACBS: 60,
-    RSXFS: 45,
+    RRSFS: 45,
     CIVPART: 34,
     UMCSENT: 55,
     LES1252881600Q: 45,
@@ -922,11 +915,6 @@ function recessionFreshnessDate(seriesId, observationDate) {
     RECPROUSM156N: 55,
   };
   return offsetDateStr(observationDate, offsets[seriesId] || 0);
-}
-
-function getWindowBefore(arr, dateStr, n) {
-  if (!arr) return [];
-  return arr.filter(o => o.date <= dateStr).slice(0, n).map(o => o.value);
 }
 
 function getSparkValues(arr, n = 24) {
@@ -950,10 +938,50 @@ function scoreLinear(val, low, high) {
   return Math.max(0, Math.min(100, ((val - low) / (high - low)) * 100));
 }
 
-function computeSignalColor(score) {
-  if (score >= 67) return 'green';
-  if (score >= 34) return 'amber';
-  return 'red';
+// Card colors come from the indicator's own value, using the same cutoffs the
+// tooltips and methodology tables state. They are deliberately not derived
+// from the 0-100 score: the scoring ranges are wider than the signal cutoffs,
+// so a fixed score cutoff contradicts the documented thresholds.
+// Anything neither green nor red is amber. Change a cutoff here and update
+// the matching tooltip and methodology row with it.
+const SIGNAL_RULES = {
+  0:   { green: v => v > 1,      red: v => v < 0 },
+  1:   { green: v => v < 0,      red: v => v > 0.5 },
+  2:   { green: v => v < 0,      red: v => v > 20 },
+  3:   { green: v => v < 0.10,   red: v => v >= 0.50 },
+  4:   { green: v => v > 0,      red: v => v < -0.7 },
+  5:   { green: v => v > 0,      red: v => v < -10 },
+  6:   { green: v => v > 0,      red: v => v < -1 },
+  7:   { green: v => v > 0,      red: v => v < -5 },
+  8:   { green: v => v >= 0,     red: v => v < -1 },
+  9:   { green: v => v < 20,     red: v => v > 40 },
+  10:  { green: v => v < 2,      red: v => v > 3 },
+  11:  { green: v => v < 250000, red: v => v > 400000 },
+  100: { green: v => v > 1,      red: v => v < -1 },
+  101: { green: v => v > 7,      red: v => v < 4 },
+  102: { green: v => v < 4000,   red: v => v > 6000 },
+  103: { green: v => v < 2.5,    red: v => v > 5 },
+  104: { green: v => v > 2,      red: v => v < -2 },
+  105: { green: v => v > 63.5,   red: v => v < 62 },
+  106: { green: v => v > 0,      red: v => v < -1 },
+  107: { green: v => v > 1,      red: v => v < -1 },
+};
+
+function signalFor(id, val) {
+  if (val === null || !Number.isFinite(val)) return 'loading';
+  const rule = SIGNAL_RULES[id];
+  return rule.green(val) ? 'green' : rule.red(val) ? 'red' : 'amber';
+}
+
+// Percent change between the newest observation and the one `months` earlier,
+// matched by date. Counting rows instead goes wrong when FRED skips a period
+// (Oct 2025 was never published for several series). If the base period
+// itself is missing, the nearest earlier one is used.
+function latestGrowth(arr, months) {
+  if (!arr || !arr.length) return null;
+  const basePeriod = offsetDate(arr[0].date, -months);
+  const base = arr.find(o => o.date <= basePeriod);
+  return base && base.value ? (arr[0].value / base.value - 1) * 100 : null;
 }
 
 function sortBySeverity(inds) {
@@ -977,7 +1005,7 @@ function computeIndicators(data) {
     const score = spread !== null ? scoreLinear(spread, -1.5, 2.5) : 50;
     inds.push({
       id: 0, name: 'Yield Curve', sub: '10y – 3m Spread', value: spread !== null ? `${spread >= 0 ? '+' : ''}${spread.toFixed(2)}%` : '—',
-      date: data.DGS10?.[0]?.date, score: Math.round(score), signal: computeSignalColor(score),
+      date: data.DGS10?.[0]?.date, score: Math.round(score), signal: signalFor(0, spread),
       spark: (data.DGS10_MON || []).slice().reverse().map((o, i) => o.value - (data.TB3MS_MON || []).slice().reverse()[i]?.value),
       sparkLabel: '24mo monthly spread',
       tip: `Spread > 1% → green · 0–1% → amber · < 0% inverted → red\nBest single long-horizon recession predictor.`,
@@ -988,33 +1016,31 @@ function computeIndicators(data) {
   try {
     const val = getVal(data.NFCI);
     const score = val !== null ? scoreLinear(-val, -2.0, 0.5) : 50;
-    inds.push({ id: 1, name: 'Financial Conditions', sub: 'Chicago Fed NFCI (Weekly)', value: val !== null ? `${val >= 0 ? '+' : ''}${val.toFixed(3)}` : '—', date: data.NFCI?.[0]?.date, score: Math.round(score), signal: computeSignalColor(score), spark: getSparkValues(data.NFCI, 24), tip: `< 0 looser than avg → green · 0–0.5 → amber · > 0.5 tightening stress → red\nChicago Fed National Financial Conditions Index.`, weight: '13%', liveSource: 'FRED: NFCI' });
+    inds.push({ id: 1, name: 'Financial Conditions', sub: 'Chicago Fed NFCI (Weekly)', value: val !== null ? `${val >= 0 ? '+' : ''}${val.toFixed(3)}` : '—', date: data.NFCI?.[0]?.date, score: Math.round(score), signal: signalFor(1, val), spark: getSparkValues(data.NFCI, 24), tip: `< 0 looser than avg → green · 0–0.5 → amber · > 0.5 tightening stress → red\nChicago Fed National Financial Conditions Index.`, weight: '13%', liveSource: 'FRED: NFCI' });
   } catch (e) { inds.push(errorInd(1, 'Financial Conditions', 'Chicago Fed NFCI', '13%')); }
 
   try {
     const val = getVal(data.DRTSCILM);
     const score = val !== null ? scoreLinear(-val, -50, 30) : 50;
-    inds.push({ id: 2, name: 'Credit Conditions', sub: 'Net % Tightening C&I Standards', value: val !== null ? `${val > 0 ? '+' : ''}${val.toFixed(1)}%` : '—', date: data.DRTSCILM?.[0]?.date, freshnessDate: offsetDateStr(data.DRTSCILM?.[0]?.date, 60), score: Math.round(score), signal: computeSignalColor(score), spark: getSparkValues(data.DRTSCILM, 12).map(v => v !== null ? -v : null), sparkLabel: '12 quarters (3yr)', tip: `Net % tightening: < 0 easing → green · 0–20 → amber · > 20 severe → red\nFed Sr. Loan Officer Survey (quarterly).`, weight: '8%', liveSource: 'FRED: DRTSCILM' });
+    inds.push({ id: 2, name: 'Credit Conditions', sub: 'Net % Tightening C&I Standards', value: val !== null ? `${val > 0 ? '+' : ''}${val.toFixed(1)}%` : '—', date: data.DRTSCILM?.[0]?.date, freshnessDate: offsetDateStr(data.DRTSCILM?.[0]?.date, 60), score: Math.round(score), signal: signalFor(2, val), spark: getSparkValues(data.DRTSCILM, 12).map(v => v !== null ? -v : null), sparkLabel: '12 quarters (3yr)', tip: `Net % tightening: < 0 easing → green · 0–20 → amber · > 20 severe → red\nFed Sr. Loan Officer Survey (quarterly).`, weight: '8%', liveSource: 'FRED: DRTSCILM' });
   } catch (e) { inds.push(errorInd(2, 'Credit Conditions', 'Sr Loan Officer Survey', '8%')); }
 
   try {
     const val = getVal(data.SAHMREALTIME);
     const score = val !== null ? scoreLinear(-val, -0.6, 0.1) : 50;
-    inds.push({ id: 3, name: 'Sahm Rule', sub: 'Real-Time Recession Indicator', value: val !== null ? val.toFixed(2) : '—', date: data.SAHMREALTIME?.[0]?.date, freshnessDate: recessionFreshnessDate('SAHMREALTIME', data.SAHMREALTIME?.[0]?.date), score: Math.round(score), signal: computeSignalColor(score), spark: getSparkValues(data.SAHMREALTIME, 24).map(v => v !== null ? -v : null), tip: `< 0.10 → green · 0.10–0.50 → amber · ≥ 0.50 → red (recession signal)\nSahm Rule real-time estimate.`, weight: '9%', liveSource: 'FRED: SAHMREALTIME' });
+    inds.push({ id: 3, name: 'Sahm Rule', sub: 'Real-Time Recession Indicator', value: val !== null ? val.toFixed(2) : '—', date: data.SAHMREALTIME?.[0]?.date, freshnessDate: recessionFreshnessDate('SAHMREALTIME', data.SAHMREALTIME?.[0]?.date), score: Math.round(score), signal: signalFor(3, val), spark: getSparkValues(data.SAHMREALTIME, 24).map(v => v !== null ? -v : null), tip: `< 0.10 → green · 0.10–0.50 → amber · ≥ 0.50 → red (recession signal)\nSahm Rule real-time estimate.`, weight: '9%', liveSource: 'FRED: SAHMREALTIME' });
   } catch (e) { inds.push(errorInd(3, 'Sahm Rule', 'Real-Time Indicator', '9%')); }
 
   try {
     const val = getVal(data.CFNAI);
     const score = val !== null ? scoreLinear(val, -2.0, 0.5) : 50;
-    inds.push({ id: 4, name: 'CFNAI', sub: 'Chicago Fed Activity Index', value: val !== null ? val.toFixed(2) : '—', date: data.CFNAI?.[0]?.date, freshnessDate: recessionFreshnessDate('CFNAI', data.CFNAI?.[0]?.date), score: Math.round(score), signal: computeSignalColor(score), spark: getSparkValues(data.CFNAI, 24), tip: `> 0 above trend → green · −0.7 to 0 → amber · < −0.7 recession threshold → red\nChicago Fed National Activity Index.`, weight: '9%', liveSource: 'FRED: CFNAI' });
+    inds.push({ id: 4, name: 'CFNAI', sub: 'Chicago Fed Activity Index', value: val !== null ? val.toFixed(2) : '—', date: data.CFNAI?.[0]?.date, freshnessDate: recessionFreshnessDate('CFNAI', data.CFNAI?.[0]?.date), score: Math.round(score), signal: signalFor(4, val), spark: getSparkValues(data.CFNAI, 24), tip: `> 0 above trend → green · −0.7 to 0 → amber · < −0.7 recession threshold → red\nChicago Fed National Activity Index.`, weight: '9%', liveSource: 'FRED: CFNAI' });
   } catch (e) { inds.push(errorInd(4, 'CFNAI', 'Chicago Fed Activity Index', '9%')); }
 
   try {
-    const current = getVal(data.PERMIT);
-    const yearAgo = data.PERMIT?.[12]?.value ?? null;
-    const yoy = current && yearAgo ? (current / yearAgo - 1) * 100 : null;
+    const yoy = latestGrowth(data.PERMIT, 12);
     const score = yoy !== null ? scoreLinear(yoy, -20, 15) : 50;
-    inds.push({ id: 5, name: 'Housing Permits', sub: 'Year-over-Year Change', value: yoy !== null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%` : '—', date: data.PERMIT?.[0]?.date, freshnessDate: recessionFreshnessDate('PERMIT', data.PERMIT?.[0]?.date), score: Math.round(score), signal: computeSignalColor(score), spark: getSparkValues(data.PERMIT, 24), tip: `YoY > 0% → green · −10–0% → amber · < −10% trending down → red\nBuilding permits for new housing units.`, weight: '8%', liveSource: 'FRED: PERMIT' });
+    inds.push({ id: 5, name: 'Housing Permits', sub: 'Year-over-Year Change', value: yoy !== null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%` : '—', date: data.PERMIT?.[0]?.date, freshnessDate: recessionFreshnessDate('PERMIT', data.PERMIT?.[0]?.date), score: Math.round(score), signal: signalFor(5, yoy), spark: getSparkValues(data.PERMIT, 24), tip: `YoY > 0% → green · −10–0% → amber · < −10% trending down → red\nBuilding permits for new housing units.`, weight: '8%', liveSource: 'FRED: PERMIT' });
   } catch (e) { inds.push(errorInd(5, 'Housing Permits', 'YoY Change', '8%')); }
 
   try {
@@ -1024,41 +1050,37 @@ function computeIndicators(data) {
     const std = Math.sqrt(vals.map(v => (v - mean) ** 2).reduce((a, b) => a + b, 0) / vals.length);
     const z = std > 0 ? (vals[0] - mean) / std : 0;
     const score = scoreLinear(z, -2.5, 1.5);
-    inds.push({ id: 6, name: 'Consumer Sentiment', sub: 'UMich Index (z-score)', value: `${z >= 0 ? '+' : ''}${z.toFixed(2)}σ`, date: data.UMCSENT?.[0]?.date, freshnessDate: recessionFreshnessDate('UMCSENT', data.UMCSENT?.[0]?.date), score: Math.round(score), signal: computeSignalColor(score), spark: getSparkValues(data.UMCSENT, 24), tip: `z > 0 → green · −1σ to 0 → amber · < −1σ → red\nUniversity of Michigan Consumer Sentiment vs 10yr history.`, weight: '6%', liveSource: 'FRED: UMCSENT' });
+    inds.push({ id: 6, name: 'Consumer Sentiment', sub: 'UMich Index (z-score)', value: `${z >= 0 ? '+' : ''}${z.toFixed(2)}σ`, date: data.UMCSENT?.[0]?.date, freshnessDate: recessionFreshnessDate('UMCSENT', data.UMCSENT?.[0]?.date), score: Math.round(score), signal: signalFor(6, z), spark: getSparkValues(data.UMCSENT, 24), tip: `z > 0 → green · −1σ to 0 → amber · < −1σ → red\nUniversity of Michigan Consumer Sentiment vs 10yr history.`, weight: '6%', liveSource: 'FRED: UMCSENT' });
   } catch (e) { inds.push(errorInd(6, 'Consumer Sentiment', 'UMich z-score', '6%')); }
 
   try {
-    const current = getVal(data.CP);
-    const yearAgo = data.CP?.[4]?.value ?? null;
-    const yoy = current && yearAgo ? (current / yearAgo - 1) * 100 : null;
+    const yoy = latestGrowth(data.CP, 12);
     const score = yoy !== null ? scoreLinear(yoy, -10, 10) : 50;
-    inds.push({ id: 7, name: 'Corporate Profits', sub: 'NIPA Profits YoY (Quarterly)', value: yoy !== null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%` : '—', date: data.CP?.[0]?.date, freshnessDate: offsetDateStr(data.CP?.[0]?.date, 90), score: Math.round(score), signal: computeSignalColor(score), spark: getSparkValues(data.CP, 12), sparkLabel: '12 quarters (3yr)', tip: `YoY > 0% → green · −5–0% → amber · < −5% → red\nNIPA corporate profits (quarterly, FRED).`, weight: '6%', liveSource: 'FRED: CP' });
+    inds.push({ id: 7, name: 'Corporate Profits', sub: 'NIPA Profits YoY (Quarterly)', value: yoy !== null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%` : '—', date: data.CP?.[0]?.date, freshnessDate: offsetDateStr(data.CP?.[0]?.date, 90), score: Math.round(score), signal: signalFor(7, yoy), spark: getSparkValues(data.CP, 12), sparkLabel: '12 quarters (3yr)', tip: `YoY > 0% → green · −5–0% → amber · < −5% → red\nNIPA corporate profits (quarterly, FRED).`, weight: '6%', liveSource: 'FRED: CP' });
   } catch (e) { inds.push(errorInd(7, 'Corporate Profits', 'NIPA YoY', '6%')); }
 
   try {
-    const current = getVal(data.INDPRO);
-    const sixAgo = data.INDPRO?.[6]?.value ?? null;
-    const change = current && sixAgo ? (current / sixAgo - 1) * 100 : null;
+    const change = latestGrowth(data.INDPRO, 6);
     const score = change !== null ? scoreLinear(change, -4, 3) : 50;
-    inds.push({ id: 8, name: 'Industrial Production', sub: '6-Month Change', value: change !== null ? `${change >= 0 ? '+' : ''}${change.toFixed(2)}%` : '—', date: data.INDPRO?.[0]?.date, freshnessDate: recessionFreshnessDate('INDPRO', data.INDPRO?.[0]?.date), score: Math.round(score), signal: computeSignalColor(score), spark: getSparkValues(data.INDPRO, 24), tip: `6mo ≥ 0% → green · −1–0% → amber · < −1% → red\nKey NBER coincident indicator.`, weight: '4%', liveSource: 'FRED: INDPRO' });
+    inds.push({ id: 8, name: 'Industrial Production', sub: '6-Month Change', value: change !== null ? `${change >= 0 ? '+' : ''}${change.toFixed(2)}%` : '—', date: data.INDPRO?.[0]?.date, freshnessDate: recessionFreshnessDate('INDPRO', data.INDPRO?.[0]?.date), score: Math.round(score), signal: signalFor(8, change), spark: getSparkValues(data.INDPRO, 24), tip: `6mo ≥ 0% → green · −1–0% → amber · < −1% → red\nKey NBER coincident indicator.`, weight: '4%', liveSource: 'FRED: INDPRO' });
   } catch (e) { inds.push(errorInd(8, 'Industrial Production', '6-Month Change', '4%')); }
 
   try {
     const val = getVal(data.RECPROUSM156N);
     const score = val !== null ? scoreLinear(-val, -80, 15) : 50;
-    inds.push({ id: 9, name: 'Recession Probability', sub: 'NY Fed Model (12-Month)', value: val !== null ? `${val.toFixed(1)}%` : '—', date: data.RECPROUSM156N?.[0]?.date, freshnessDate: recessionFreshnessDate('RECPROUSM156N', data.RECPROUSM156N?.[0]?.date), score: Math.round(score), signal: computeSignalColor(score), spark: getSparkValues(data.RECPROUSM156N, 24), tip: `< 20% → green · 20–40% → amber · > 40% → red\nNY Fed 12-month ahead recession probability model.`, weight: '4%', liveSource: 'FRED: RECPROUSM156N' });
-  } catch (e) { inds.push(errorInd(9, 'Recession Probability', 'NY Fed 12-Month', '4%')); }
+    inds.push({ id: 9, name: 'Smoothed Recession Probability', sub: 'Chauvet–Piger Model (Current Month)', value: val !== null ? `${val.toFixed(1)}%` : '—', date: data.RECPROUSM156N?.[0]?.date, freshnessDate: recessionFreshnessDate('RECPROUSM156N', data.RECPROUSM156N?.[0]?.date), score: Math.round(score), signal: signalFor(9, val), spark: getSparkValues(data.RECPROUSM156N, 24), tip: `< 20% → green · 20–40% → amber · > 40% → red\nProbability the economy was in recession that month — not a forecast.`, weight: '4%', liveSource: 'FRED: RECPROUSM156N' });
+  } catch (e) { inds.push(errorInd(9, 'Smoothed Recession Probability', 'Chauvet–Piger Model', '4%')); }
 
   try {
-    const val = getVal(data.BAMLH0A0HYM2);
-    const score = val !== null ? scoreLinear(-val, -15, -3) : 50;
-    inds.push({ id: 10, name: 'HY Credit Spread', sub: 'ICE BofA High Yield OAS (Daily)', value: val !== null ? `${val.toFixed(2)}%` : '—', date: data.BAMLH0A0HYM2?.[0]?.date, score: Math.round(score), signal: computeSignalColor(score), spark: dailyToMonthly(data.BAMLH0A0HYM2, 24).reverse().map(o => o.value), sparkLabel: '24mo monthly avg', tip: `< 4% → green · 4–7% → amber · > 7% credit stress → red\nICE BofA US High Yield Option-Adjusted Spread.`, weight: '8%', liveSource: 'FRED: BAMLH0A0HYM2' });
-  } catch (e) { inds.push(errorInd(10, 'HY Credit Spread', 'ICE BofA OAS', '8%')); }
+    const val = getVal(data.BAA10Y);
+    const score = val !== null ? scoreLinear(-val, -6, -1.5) : 50;
+    inds.push({ id: 10, name: 'Corporate Credit Spread', sub: 'Moody\'s Baa – 10y Treasury (Daily)', value: val !== null ? `${val.toFixed(2)}%` : '—', date: data.BAA10Y?.[0]?.date, score: Math.round(score), signal: signalFor(10, val), spark: dailyToMonthly(data.BAA10Y, 24).reverse().map(o => o.value), sparkLabel: '24mo monthly avg', tip: `< 2% → green · 2–3% → amber · > 3% credit stress → red\nMoody's Baa corporate bond yield minus the 10-year Treasury.`, weight: '8%', liveSource: 'FRED: BAA10Y' });
+  } catch (e) { inds.push(errorInd(10, 'Corporate Credit Spread', 'Baa – 10y Treasury', '8%')); }
 
   try {
     const avg4 = (data.ICSA || []).slice(0, 4).reduce((sum, row) => sum + row.value, 0) / 4;
     const score = Number.isFinite(avg4) ? scoreLinear(-avg4, -600000, -200000) : 50;
-    inds.push({ id: 11, name: 'Jobless Claims', sub: '4-Week Avg Initial Claims (Weekly)', value: Number.isFinite(avg4) ? `${(avg4 / 1000).toFixed(0)}k` : '—', date: data.ICSA?.[0]?.date, score: Math.round(score), signal: computeSignalColor(score), spark: getSparkValues(data.ICSA, 104).map(v => v !== null ? -v : null), sparkLabel: '104 weeks (2yr)', tip: `4wk avg < 250k → green · 250–400k → amber · > 400k → red\nWeekly initial unemployment insurance claims.`, weight: '7%', liveSource: 'FRED: ICSA' });
+    inds.push({ id: 11, name: 'Jobless Claims', sub: '4-Week Avg Initial Claims (Weekly)', value: Number.isFinite(avg4) ? `${(avg4 / 1000).toFixed(0)}k` : '—', date: data.ICSA?.[0]?.date, score: Math.round(score), signal: signalFor(11, avg4), spark: getSparkValues(data.ICSA, 104).map(v => v !== null ? -v : null), sparkLabel: '104 weeks (2yr)', tip: `4wk avg < 250k → green · 250–400k → amber · > 400k → red\nWeekly initial unemployment insurance claims.`, weight: '7%', liveSource: 'FRED: ICSA' });
   } catch (e) { inds.push(errorInd(11, 'Jobless Claims', '4-Week Avg', '7%')); }
 
   return inds;
@@ -1067,38 +1089,34 @@ function computeIndicators(data) {
 function computeHardshipIndicators(data) {
   const inds = [];
   try {
-    const current = getVal(data.W875RX1);
-    const yearAgo = data.W875RX1?.[12]?.value ?? null;
-    const yoy = current && yearAgo ? (current / yearAgo - 1) * 100 : null;
+    const yoy = latestGrowth(data.W875RX1, 12);
     const score = yoy !== null ? scoreLinear(yoy, -5, 5) : 50;
-    inds.push({ id: 100, name: 'Real Personal Income ex-Transfers', sub: 'Year-over-Year Change', value: yoy !== null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%` : '—', date: data.W875RX1?.[0]?.date, freshnessDate: hardshipFreshnessDate('W875RX1', data.W875RX1?.[0]?.date), score: Math.round(score), signal: computeSignalColor(score), spark: getSparkValues(data.W875RX1, 24), tip: `YoY > 1% → green · −1–1% → amber · < −1% → red\nReal personal income excluding government transfers.\nOne of the four series NBER weights most heavily when dating recessions.`, weight: '16%', liveSource: 'FRED: W875RX1' });
+    inds.push({ id: 100, name: 'Real Personal Income ex-Transfers', sub: 'Year-over-Year Change', value: yoy !== null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%` : '—', date: data.W875RX1?.[0]?.date, freshnessDate: hardshipFreshnessDate('W875RX1', data.W875RX1?.[0]?.date), score: Math.round(score), signal: signalFor(100, yoy), spark: getSparkValues(data.W875RX1, 24), tip: `YoY > 1% → green · −1–1% → amber · < −1% → red\nReal personal income excluding government transfers.\nOne of the four series NBER weights most heavily when dating recessions.`, weight: '16%', liveSource: 'FRED: W875RX1' });
   } catch (e) { inds.push(errorInd(100, 'Real Personal Income ex-Transfers', 'Year-over-Year Change', '16%')); }
   try {
     const val = getVal(data.PSAVERT);
     const score = val !== null ? scoreLinear(val, 2, 10) : 50;
-    inds.push({ id: 101, name: 'Personal Saving Rate', sub: 'Share of Disposable Income Saved', value: val !== null ? `${val.toFixed(1)}%` : '—', date: data.PSAVERT?.[0]?.date, freshnessDate: hardshipFreshnessDate('PSAVERT', data.PSAVERT?.[0]?.date), score: Math.round(score), signal: computeSignalColor(score), spark: getSparkValues(data.PSAVERT, 24), tip: `> 7% → green · 4–7% → amber · < 4% depleting savings → red\nPersonal saving as % of disposable income.\nLow or falling saving rate signals households under financial stress.`, weight: '12%', liveSource: 'FRED: PSAVERT' });
+    inds.push({ id: 101, name: 'Personal Saving Rate', sub: 'Share of Disposable Income Saved', value: val !== null ? `${val.toFixed(1)}%` : '—', date: data.PSAVERT?.[0]?.date, freshnessDate: hardshipFreshnessDate('PSAVERT', data.PSAVERT?.[0]?.date), score: Math.round(score), signal: signalFor(101, val), spark: getSparkValues(data.PSAVERT, 24), tip: `> 7% → green · 4–7% → amber · < 4% depleting savings → red\nPersonal saving as % of disposable income.\nLow or falling saving rate signals households under financial stress.`, weight: '12%', liveSource: 'FRED: PSAVERT' });
   } catch (e) { inds.push(errorInd(101, 'Personal Saving Rate', 'Share of Disposable Income Saved', '12%')); }
   try {
     const val = getVal(data.LNS12032194);
     const score = val !== null ? scoreLinear(-val, -10000, -3000) : 50;
-    inds.push({ id: 102, name: 'Part-Time for Economic Reasons', sub: 'Workers Wanting Full-Time Jobs', value: val !== null ? `${Math.round(val).toLocaleString()}k` : '—', date: data.LNS12032194?.[0]?.date, freshnessDate: hardshipFreshnessDate('LNS12032194', data.LNS12032194?.[0]?.date), score: Math.round(score), signal: computeSignalColor(score), spark: getSparkValues(data.LNS12032194, 24).map(v => v !== null ? -v : null), tip: `< 4,000k → green · 4–6,000k → amber · > 6,000k → red\nPersons working part-time who want full-time work.\nRises before official unemployment — captures hidden labour market stress.`, weight: '14%', liveSource: 'FRED: LNS12032194' });
+    inds.push({ id: 102, name: 'Part-Time for Economic Reasons', sub: 'Workers Wanting Full-Time Jobs', value: val !== null ? `${Math.round(val).toLocaleString()}k` : '—', date: data.LNS12032194?.[0]?.date, freshnessDate: hardshipFreshnessDate('LNS12032194', data.LNS12032194?.[0]?.date), score: Math.round(score), signal: signalFor(102, val), spark: getSparkValues(data.LNS12032194, 24).map(v => v !== null ? -v : null), tip: `< 4,000k → green · 4–6,000k → amber · > 6,000k → red\nPersons working part-time who want full-time work.\nRises before official unemployment — captures hidden labour market stress.`, weight: '14%', liveSource: 'FRED: LNS12032194' });
   } catch (e) { inds.push(errorInd(102, 'Part-Time for Economic Reasons', 'Workers Wanting Full-Time Jobs', '14%')); }
   try {
     const val = getVal(data.DRCCLACBS);
     const score = val !== null ? scoreLinear(-val, -10, -1) : 50;
-    inds.push({ id: 103, name: 'Credit Card Delinquency Rate', sub: 'Commercial Bank Delinquencies', value: val !== null ? `${val.toFixed(2)}%` : '—', date: data.DRCCLACBS?.[0]?.date, freshnessDate: hardshipFreshnessDate('DRCCLACBS', data.DRCCLACBS?.[0]?.date), score: Math.round(score), signal: computeSignalColor(score), spark: getSparkValues(data.DRCCLACBS, 12), sparkLabel: '12 quarters (3yr)', tip: `< 2.5% → green · 2.5–5% → amber · > 5% household stress → red\nCredit card delinquency rate at commercial banks.\nRises when households can no longer service debt — lags income stress by 1–2 quarters.`, weight: '13%', liveSource: 'FRED: DRCCLACBS' });
+    inds.push({ id: 103, name: 'Credit Card Delinquency Rate', sub: 'Commercial Bank Delinquencies', value: val !== null ? `${val.toFixed(2)}%` : '—', date: data.DRCCLACBS?.[0]?.date, freshnessDate: hardshipFreshnessDate('DRCCLACBS', data.DRCCLACBS?.[0]?.date), score: Math.round(score), signal: signalFor(103, val), spark: getSparkValues(data.DRCCLACBS, 12), sparkLabel: '12 quarters (3yr)', tip: `< 2.5% → green · 2.5–5% → amber · > 5% household stress → red\nCredit card delinquency rate at commercial banks.\nRises when households can no longer service debt — lags income stress by 1–2 quarters.`, weight: '13%', liveSource: 'FRED: DRCCLACBS' });
   } catch (e) { inds.push(errorInd(103, 'Credit Card Delinquency Rate', 'Commercial Bank Delinquencies', '13%')); }
   try {
-    const current = getVal(data.RSXFS);
-    const yearAgo = data.RSXFS?.[12]?.value ?? null;
-    const yoy = current && yearAgo ? (current / yearAgo - 1) * 100 : null;
+    const yoy = latestGrowth(data.RRSFS, 12);
     const score = yoy !== null ? scoreLinear(yoy, -8, 6) : 50;
-    inds.push({ id: 104, name: 'Real Retail Sales YoY', sub: 'Inflation-Adjusted Sales Growth', value: yoy !== null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%` : '—', date: data.RSXFS?.[0]?.date, freshnessDate: hardshipFreshnessDate('RSXFS', data.RSXFS?.[0]?.date), score: Math.round(score), signal: computeSignalColor(score), spark: getSparkValues(data.RSXFS, 24), tip: `YoY > 2% → green · −2–2% → amber · < −2% → red\nRetail sales adjusted for inflation.\nDirect measure of real consumer purchasing power.`, weight: '14%', liveSource: 'FRED: RSXFS' });
+    inds.push({ id: 104, name: 'Real Retail Sales YoY', sub: 'Inflation-Adjusted Sales Growth', value: yoy !== null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%` : '—', date: data.RRSFS?.[0]?.date, freshnessDate: hardshipFreshnessDate('RRSFS', data.RRSFS?.[0]?.date), score: Math.round(score), signal: signalFor(104, yoy), spark: getSparkValues(data.RRSFS, 24), tip: `YoY > 2% → green · −2–2% → amber · < −2% → red\nRetail and food services sales, adjusted for inflation.\nDirect measure of real consumer purchasing power.`, weight: '14%', liveSource: 'FRED: RRSFS' });
   } catch (e) { inds.push(errorInd(104, 'Real Retail Sales YoY', 'Inflation-Adjusted Sales Growth', '14%')); }
   try {
     const val = getVal(data.CIVPART);
     const score = val !== null ? scoreLinear(val, 60, 68) : 50;
-    inds.push({ id: 105, name: 'Labor Force Participation Rate', sub: 'Working-Age Participation', value: val !== null ? `${val.toFixed(1)}%` : '—', date: data.CIVPART?.[0]?.date, freshnessDate: hardshipFreshnessDate('CIVPART', data.CIVPART?.[0]?.date), score: Math.round(score), signal: computeSignalColor(score), spark: getSparkValues(data.CIVPART, 24), tip: `> 63.5% → green · 62–63.5% → amber · < 62% → red\nShare of working-age population employed or actively seeking work.\nDeclines when discouraged workers stop looking — hidden unemployment.`, weight: '12%', liveSource: 'FRED: CIVPART' });
+    inds.push({ id: 105, name: 'Labor Force Participation Rate', sub: 'Working-Age Participation', value: val !== null ? `${val.toFixed(1)}%` : '—', date: data.CIVPART?.[0]?.date, freshnessDate: hardshipFreshnessDate('CIVPART', data.CIVPART?.[0]?.date), score: Math.round(score), signal: signalFor(105, val), spark: getSparkValues(data.CIVPART, 24), tip: `> 63.5% → green · 62–63.5% → amber · < 62% → red\nShare of working-age population employed or actively seeking work.\nDeclines when discouraged workers stop looking — hidden unemployment.`, weight: '12%', liveSource: 'FRED: CIVPART' });
   } catch (e) { inds.push(errorInd(105, 'Labor Force Participation Rate', 'Working-Age Participation', '12%')); }
   try {
     const vals = (data.UMCSENT || []).map(o => o.value);
@@ -1107,14 +1125,12 @@ function computeHardshipIndicators(data) {
     const std = Math.sqrt(vals.map(v => (v - mean) ** 2).reduce((a, b) => a + b, 0) / vals.length);
     const z = std > 0 ? (vals[0] - mean) / std : 0;
     const score = scoreLinear(z, -2.5, 1.5);
-    inds.push({ id: 106, name: 'Consumer Sentiment', sub: 'UMich Index (z-score)', sharedLabel: '(shared signal)', value: `${z >= 0 ? '+' : ''}${z.toFixed(2)}σ`, date: data.UMCSENT?.[0]?.date, freshnessDate: hardshipFreshnessDate('UMCSENT', data.UMCSENT?.[0]?.date), score: Math.round(score), signal: computeSignalColor(score), spark: getSparkValues(data.UMCSENT, 24), tip: `z > 0 → green · −1σ to 0 → amber · < −1σ → red\nUniversity of Michigan Consumer Sentiment vs 10yr history.\nBridges hardship and recession signals — consumers feel hardship before it shows in data.`, weight: '10%', liveSource: 'FRED: UMCSENT' });
+    inds.push({ id: 106, name: 'Consumer Sentiment', sub: 'UMich Index (z-score)', sharedLabel: '(shared signal)', value: `${z >= 0 ? '+' : ''}${z.toFixed(2)}σ`, date: data.UMCSENT?.[0]?.date, freshnessDate: hardshipFreshnessDate('UMCSENT', data.UMCSENT?.[0]?.date), score: Math.round(score), signal: signalFor(106, z), spark: getSparkValues(data.UMCSENT, 24), tip: `z > 0 → green · −1σ to 0 → amber · < −1σ → red\nUniversity of Michigan Consumer Sentiment vs 10yr history.\nBridges hardship and recession signals — consumers feel hardship before it shows in data.`, weight: '10%', liveSource: 'FRED: UMCSENT' });
   } catch (e) { inds.push(errorInd(106, 'Consumer Sentiment', 'UMich Index (z-score)', '10%')); }
   try {
-    const current = getVal(data.LES1252881600Q);
-    const yearAgo = data.LES1252881600Q?.[4]?.value ?? null;
-    const yoy = current && yearAgo ? (current / yearAgo - 1) * 100 : null;
+    const yoy = latestGrowth(data.LES1252881600Q, 12);
     const score = yoy !== null ? scoreLinear(yoy, -4, 4) : 50;
-    inds.push({ id: 107, name: 'Real Median Weekly Earnings YoY', sub: 'Purchasing Power of Typical Workers', value: yoy !== null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%` : '—', date: data.LES1252881600Q?.[0]?.date, freshnessDate: hardshipFreshnessDate('LES1252881600Q', data.LES1252881600Q?.[0]?.date), score: Math.round(score), signal: computeSignalColor(score), spark: getSparkValues(data.LES1252881600Q, 12), sparkLabel: '12 quarters (3yr)', tip: `YoY > 1% → green · −1–1% → amber · < −1% → red\nReal median weekly earnings of full-time workers.\nCaptures whether typical workers are gaining or losing purchasing power.`, weight: '9%', liveSource: 'FRED: LES1252881600Q' });
+    inds.push({ id: 107, name: 'Real Median Weekly Earnings YoY', sub: 'Purchasing Power of Typical Workers', value: yoy !== null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%` : '—', date: data.LES1252881600Q?.[0]?.date, freshnessDate: hardshipFreshnessDate('LES1252881600Q', data.LES1252881600Q?.[0]?.date), score: Math.round(score), signal: signalFor(107, yoy), spark: getSparkValues(data.LES1252881600Q, 12), sparkLabel: '12 quarters (3yr)', tip: `YoY > 1% → green · −1–1% → amber · < −1% → red\nReal median weekly earnings of full-time workers.\nCaptures whether typical workers are gaining or losing purchasing power.`, weight: '9%', liveSource: 'FRED: LES1252881600Q' });
   } catch (e) { inds.push(errorInd(107, 'Real Median Weekly Earnings YoY', 'Purchasing Power of Typical Workers', '9%')); }
   return inds;
 }
@@ -1128,13 +1144,15 @@ function computeHardshipIndicators(data) {
 //
 // Two different questions get asked of this data, and they are not the same:
 //
-//   knownAt(id, date)  — the latest period PUBLISHED by `date`. Indexed by
-//                        release date, because in Sep 2026 the newest
-//                        industrial production you hold is August's.
-//   atPeriod(id, date) — the first print FOR period `date`, used for the
-//                        year-ago leg of a YoY. Indexed by period; its
-//                        publication is implied by the current leg existing.
-let vintageIndex = {};   // id -> { byRelease: [[releaseDate, value], …], byPeriod: [[period, value], …] }
+//   knownAt(id, date)               — the latest value PUBLISHED by `date`: in
+//                                     Sep 2026 the newest industrial
+//                                     production you hold is August's.
+//   growthKnownAt(id, date, months) — percent change from that latest
+//                                     published period to the one exactly
+//                                     `months` before it. Counting back from
+//                                     the chart date instead would shorten
+//                                     every window by the publication lag.
+let vintageIndex = {};   // id -> [[period, value, releaseDate], …], newest period first
 let vintageLag = {};     // id -> publication lag in days, for never-revised series
 let vintageCoverage = {}; // id -> { revisionHonest, firstPeriod } for the chart's honesty marker
 
@@ -1144,12 +1162,12 @@ let vintageCoverage = {}; // id -> { revisionHonest, firstPeriod } for the chart
 // publication-lag correction even where first prints are unavailable.
 // Final when published, so a vintage fetch would tell us nothing: these are
 // not "contaminated" when they fall back, they simply need a lag.
-const NEVER_REVISED = ['GS10', 'TB3MS', 'DGS10', 'BAMLH0A0HYM2', 'SAHMREALTIME'];
+const NEVER_REVISED = ['GS10', 'TB3MS', 'DGS10', 'BAA10Y', 'BAA10YM', 'SAHMREALTIME'];
 
 const FALLBACK_LAG_DAYS = {
-  GS10: 5, TB3MS: 1, DGS10: 1, BAMLH0A0HYM2: 1, SAHMREALTIME: 34,
+  GS10: 5, TB3MS: 1, DGS10: 1, BAA10Y: 1, BAA10YM: 5, SAHMREALTIME: 34,
   CFNAI: 52, PERMIT: 45, UMCSENT: 55, INDPRO: 45, RECPROUSM156N: 55,
-  W875RX1: 55, PSAVERT: 55, LNS12032194: 34, DRCCLACBS: 60, RSXFS: 45,
+  W875RX1: 55, PSAVERT: 55, LNS12032194: 34, DRCCLACBS: 60, RRSFS: 45,
   CIVPART: 34, LES1252881600Q: 45, CP: 85, DRTSCILM: 45, NFCI: 3, ICSA: 5,
 };
 
@@ -1159,6 +1177,34 @@ function shiftDays(dateStr, days) {
   return d.toISOString().slice(0, 10);
 }
 
+// Series only ever scored as a growth rate. Their early current-vintage rows
+// can be rescaled to meet the first prints without affecting any score.
+const GROWTH_SERIES = ['PERMIT', 'CP', 'INDPRO', 'W875RX1', 'RRSFS', 'LES1252881600Q'];
+
+// Index-number and chained-dollar series: a new base year moves the level
+// without any real change. INDPRO "fell" 20% in Nov 2002 that way.
+const REBASED_SERIES = ['INDPRO', 'W875RX1'];
+
+// First prints either side of a base-year change are not comparable. Such a
+// change shows up as a step in (first print / current value), which otherwise
+// drifts slowly: the known rebasings step by 6-25%, ordinary revisions by 3%
+// at most. Rescale everything before a step onto the newer base. Within a
+// base period, growth between first prints is unchanged.
+const REBASE_STEP = 0.05;
+function linkRebasings(rows, current) {
+  const cur = new Map((current || []).map(o => [o.date, o.value]));
+  let factor = 1, newerRatio = null;
+  return rows.map(([period, value, release]) => {
+    const c = cur.get(period);
+    const ratio = c ? value / c : null;
+    if (ratio !== null) {
+      if (newerRatio !== null && Math.abs(newerRatio / ratio - 1) > REBASE_STEP) factor *= newerRatio / ratio;
+      newerRatio = ratio;
+    }
+    return [period, value * factor, release];
+  });
+}
+
 // Precompute release dates once per load rather than per chart point: this
 // runs across ~430 months x ~20 series.
 function buildVintageIndex(snap) {
@@ -1166,63 +1212,58 @@ function buildVintageIndex(snap) {
   vintageCoverage = {};
   vintageLag = Object.assign({}, FALLBACK_LAG_DAYS, snap.noRevisionLag || {});
   const vintage = snap.vintage || {};
-  for (const [id, rows] of Object.entries(vintage)) {
-    if (!Array.isArray(rows) || !rows.length) continue;
-    const byPeriod = rows
-      .map(r => [r[0], r[1]])
+  for (const [id, raw] of Object.entries(vintage)) {
+    if (!Array.isArray(raw) || !raw.length) continue;
+    const current = snap.hist?.[id] || snap.hardshipHist?.[id] || [];
+    let rows = raw
+      .map(r => [r[0], r[1], shiftDays(r[0], r[2])])
       .sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0));
-    const byRelease = rows
-      .map(r => [shiftDays(r[0], r[2]), r[1]])
-      .sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0));
-    vintageIndex[id] = { byPeriod, byRelease };
-    vintageCoverage[id] = { revisionHonest: true, firstPeriod: byPeriod[byPeriod.length - 1][0] };
+    if (REBASED_SERIES.includes(id)) rows = linkRebasings(rows, current);
+    const [firstPeriod, firstValue] = rows[rows.length - 1];
+    // Before first prints begin, fall back to current-vintage values with an
+    // estimated publication lag, as the note under the chart says.
+    const atSeam = current.find(o => o.date === firstPeriod);
+    const scale = GROWTH_SERIES.includes(id) && atSeam?.value ? firstValue / atSeam.value : 1;
+    const earlier = current
+      .filter(o => o.date < firstPeriod)
+      .map(o => [o.date, o.value * scale, shiftDays(o.date, vintageLag[id] || 0)]);
+    vintageIndex[id] = rows.concat(earlier);
+    vintageCoverage[id] = { revisionHonest: true, firstPeriod };
   }
+}
+
+// [period, value, releaseDate] rows, newest period first. Without first
+// prints: current vintage, but still withheld until its estimated release
+// date. Revision-contaminated, and flagged as such.
+function rowsFor(id, arr) {
+  if (!vintageIndex[id]) {
+    if (!vintageCoverage[id]) vintageCoverage[id] = { revisionHonest: false, firstPeriod: null };
+    if (!arr) return [];
+    vintageIndex[id] = arr.map(o => [o.date, o.value, shiftDays(o.date, vintageLag[id] ?? FALLBACK_LAG_DAYS[id] ?? 0)]);
+  }
+  return vintageIndex[id];
 }
 
 // Latest value published on or before dateStr.
 function knownAt(id, arr, dateStr) {
-  const idx = vintageIndex[id];
-  if (idx) {
-    for (const [release, value] of idx.byRelease) {
-      if (release <= dateStr) return value;
-    }
-    return null;
-  }
-  // No first prints: current vintage, but still withheld until its
-  // estimated release date. Revision-contaminated, and flagged as such.
-  if (!vintageCoverage[id]) vintageCoverage[id] = { revisionHonest: false, firstPeriod: null };
-  const lag = vintageLag[id] || 0;
-  if (!arr) return null;
-  for (const row of arr) {
-    if (shiftDays(row.date, lag) <= dateStr) return row.value;
-  }
-  return null;
+  const row = rowsFor(id, arr).find(r => r[2] <= dateStr);
+  return row ? row[1] : null;
 }
 
-// First print for the latest period at or before periodStr.
-function atPeriod(id, arr, periodStr) {
-  const idx = vintageIndex[id];
-  if (idx) {
-    for (const [period, value] of idx.byPeriod) {
-      if (period <= periodStr) return value;
-    }
-    return null;
-  }
-  return getAsOf(arr, periodStr);
+// Percent change over `months`, ending at the latest period published by
+// dateStr. If the base period was never published, uses the nearest earlier.
+function growthKnownAt(id, arr, dateStr, months) {
+  const rows = rowsFor(id, arr);
+  const i = rows.findIndex(r => r[2] <= dateStr);
+  if (i < 0) return null;
+  const basePeriod = offsetDate(rows[i][0], -months);
+  const base = rows.slice(i).find(r => r[0] <= basePeriod);
+  return base && base[1] ? (rows[i][1] / base[1] - 1) * 100 : null;
 }
 
 // Trailing window of first prints published by dateStr, newest first.
 function windowKnownAt(id, arr, dateStr, n) {
-  const idx = vintageIndex[id];
-  if (idx) {
-    const out = [];
-    for (const [release, value] of idx.byRelease) {
-      if (release <= dateStr) { out.push(value); if (out.length >= n) break; }
-    }
-    return out;
-  }
-  const lag = vintageLag[id] || 0;
-  return getWindowBefore(arr, shiftDays(dateStr, -lag), n);
+  return rowsFor(id, arr).filter(r => r[2] <= dateStr).slice(0, n).map(r => r[1]);
 }
 
 // z-score of the newest known value against its own trailing window.
@@ -1240,8 +1281,8 @@ function zKnownAt(id, arr, dateStr, n, minN) {
 // for hardship the quarterly earnings series (2015). Reporting one mixed
 // date would understate the recession chart.
 const RECESSION_SCORED = ['GS10','TB3MS','NFCI','DRTSCILM','SAHMREALTIME','CFNAI',
-  'PERMIT','UMCSENT','CP','INDPRO','RECPROUSM156N','BAMLH0A0HYM2','ICSA'];
-const HARDSHIP_SCORED = ['W875RX1','PSAVERT','LNS12032194','DRCCLACBS','RSXFS',
+  'PERMIT','UMCSENT','CP','INDPRO','RECPROUSM156N','BAA10YM','ICSA'];
+const HARDSHIP_SCORED = ['W875RX1','PSAVERT','LNS12032194','DRCCLACBS','RRSFS',
   'CIVPART','UMCSENT','LES1252881600Q'];
 
 // The earliest month from which every revised series in `ids` has first
@@ -1304,19 +1345,18 @@ function computeCompositeForDate(dateStr, h) {
     scores.push(sahm !== null ? scoreLinear(-sahm, -0.6, 0.1) : 50);
     const cfnai = knownAt('CFNAI', h.CFNAI, dateStr);
     scores.push(cfnai !== null ? scoreLinear(cfnai, -2.0, 0.5) : 50);
-    const permit0 = knownAt('PERMIT', h.PERMIT, dateStr);
-    const permit12 = atPeriod('PERMIT', h.PERMIT, offsetDate(dateStr, -12));
-    scores.push(permit0 && permit12 ? scoreLinear((permit0 / permit12 - 1) * 100, -20, 15) : 50);
+    const permitYoy = growthKnownAt('PERMIT', h.PERMIT, dateStr, 12);
+    scores.push(permitYoy !== null ? scoreLinear(permitYoy, -20, 15) : 50);
     const sentZ = zKnownAt('UMCSENT', h.UMCSENT, dateStr, 120, 12);
     scores.push(sentZ !== null ? scoreLinear(sentZ, -2.5, 1.5) : 50);
-    const cp0 = knownAt('CP', h.CP, dateStr), cp4 = atPeriod('CP', h.CP, offsetDate(dateStr, -12));
-    scores.push(cp0 && cp4 ? scoreLinear((cp0 / cp4 - 1) * 100, -10, 10) : 50);
-    const ip0 = knownAt('INDPRO', h.INDPRO, dateStr), ip6 = atPeriod('INDPRO', h.INDPRO, offsetDate(dateStr, -6));
-    scores.push(ip0 && ip6 ? scoreLinear((ip0 / ip6 - 1) * 100, -4, 3) : 50);
+    const cpYoy = growthKnownAt('CP', h.CP, dateStr, 12);
+    scores.push(cpYoy !== null ? scoreLinear(cpYoy, -10, 10) : 50);
+    const ip6 = growthKnownAt('INDPRO', h.INDPRO, dateStr, 6);
+    scores.push(ip6 !== null ? scoreLinear(ip6, -4, 3) : 50);
     const recpro = knownAt('RECPROUSM156N', h.RECPROUSM156N, dateStr);
     scores.push(recpro !== null ? scoreLinear(-recpro, -80, 15) : 50);
-    const hy = knownAt('BAMLH0A0HYM2', h.BAMLH0A0HYM2, dateStr);
-    scores.push(hy !== null ? scoreLinear(-hy, -15, -3) : 50);
+    const baa = knownAt('BAA10YM', h.BAA10YM, dateStr);
+    scores.push(baa !== null ? scoreLinear(-baa, -6, -1.5) : 50);
     const icsa = knownAt('ICSA', h.ICSA, dateStr);
     scores.push(icsa !== null ? scoreLinear(-icsa, -600000, -200000) : 50);
     return Math.round(scores.reduce((sum, score, i) => sum + score * WEIGHTS[i], 0));
@@ -1328,25 +1368,22 @@ function computeCompositeForDate(dateStr, h) {
 function computeHardshipForDate(dateStr, h) {
   const scores = [];
   try {
-    const inc0 = knownAt('W875RX1', h.W875RX1, dateStr);
-    const inc12 = atPeriod('W875RX1', h.W875RX1, offsetDate(dateStr, -12));
-    scores.push(inc0 && inc12 ? scoreLinear((inc0 / inc12 - 1) * 100, -5, 5) : 50);
+    const incYoy = growthKnownAt('W875RX1', h.W875RX1, dateStr, 12);
+    scores.push(incYoy !== null ? scoreLinear(incYoy, -5, 5) : 50);
     const sav = knownAt('PSAVERT', h.PSAVERT, dateStr);
     scores.push(sav !== null ? scoreLinear(sav, 2, 10) : 50);
     const u = knownAt('LNS12032194', h.LNS12032194, dateStr);
     scores.push(u !== null ? scoreLinear(-u, -10000, -3000) : 50);
     const cc = knownAt('DRCCLACBS', h.DRCCLACBS, dateStr);
     scores.push(cc !== null ? scoreLinear(-cc, -10, -1) : 50);
-    const rs0 = knownAt('RSXFS', h.RSXFS, dateStr);
-    const rs12 = atPeriod('RSXFS', h.RSXFS, offsetDate(dateStr, -12));
-    scores.push(rs0 && rs12 ? scoreLinear((rs0 / rs12 - 1) * 100, -8, 6) : 50);
+    const retailYoy = growthKnownAt('RRSFS', h.RRSFS, dateStr, 12);
+    scores.push(retailYoy !== null ? scoreLinear(retailYoy, -8, 6) : 50);
     const part = knownAt('CIVPART', h.CIVPART, dateStr);
     scores.push(part !== null ? scoreLinear(part, 60, 68) : 50);
     const sentZ = zKnownAt('UMCSENT', h.UMCSENT, dateStr, 120, 12);
     scores.push(sentZ !== null ? scoreLinear(sentZ, -2.5, 1.5) : 50);
-    const earn0 = knownAt('LES1252881600Q', h.LES1252881600Q, dateStr);
-    const earn4 = atPeriod('LES1252881600Q', h.LES1252881600Q, offsetDate(dateStr, -12));
-    scores.push(earn0 && earn4 ? scoreLinear((earn0 / earn4 - 1) * 100, -4, 4) : 50);
+    const earnYoy = growthKnownAt('LES1252881600Q', h.LES1252881600Q, dateStr, 12);
+    scores.push(earnYoy !== null ? scoreLinear(earnYoy, -4, 4) : 50);
     return Math.round(scores.reduce((sum, score, i) => sum + score * HARDSHIP_WEIGHTS[i], 0));
   } catch (e) {
     return null;
@@ -1458,8 +1495,8 @@ const INDICATOR_DESCRIPTIONS = {
   6: `<b>Consumer Sentiment — UMich Z-Score</b><br>University of Michigan Consumer Sentiment Index vs trailing 10-year average.`,
   7: `<b>Corporate Profits — NIPA Year-over-Year</b><br>Profit growth tends to roll over before layoffs and capex cuts.`,
   8: `<b>Industrial Production — 6-Month Change</b><br>Key coincident activity measure tracked by the Fed and NBER.`,
-  9: `<b>NY Fed Recession Probability Model</b><br>Model-based 12-month recession probability derived from the yield curve.`,
-  10: `<b>HY Credit Spread — ICE BofA High Yield OAS</b><br>Market-based measure of corporate credit stress.`,
+  9: `<b>Smoothed Recession Probability — Chauvet–Piger</b><br>Probability the economy was in recession in the given month, from payrolls, industrial production, real income and real sales. A current-conditions measure, not a forecast.`,
+  10: `<b>Corporate Credit Spread — Moody's Baa minus 10-Year Treasury</b><br>Extra yield investors demand to hold lower-rated investment-grade corporate debt. Widens under credit stress.`,
   11: `<b>Initial Jobless Claims — 4-Week Moving Average</b><br>Timely labor-market deterioration signal.`,
   100: `<b>Real Personal Income ex-Transfers</b><br>Tracks inflation-adjusted household income excluding government transfers.`,
   101: `<b>Personal Saving Rate</b><br>Shows how much of disposable income households can still save.`,
@@ -1474,14 +1511,14 @@ const INDICATOR_DESCRIPTIONS = {
 const FRED_URLS = {
   0: null, 1: 'https://fred.stlouisfed.org/series/NFCI', 2: 'https://fred.stlouisfed.org/series/DRTSCILM', 3: 'https://fred.stlouisfed.org/series/SAHMREALTIME',
   4: 'https://fred.stlouisfed.org/series/CFNAI', 5: 'https://fred.stlouisfed.org/series/PERMIT', 6: 'https://fred.stlouisfed.org/series/UMCSENT', 7: 'https://fred.stlouisfed.org/series/CP',
-  8: 'https://fred.stlouisfed.org/series/INDPRO', 9: 'https://fred.stlouisfed.org/series/RECPROUSM156N', 10: 'https://fred.stlouisfed.org/series/BAMLH0A0HYM2', 11: 'https://fred.stlouisfed.org/series/ICSA',
+  8: 'https://fred.stlouisfed.org/series/INDPRO', 9: 'https://fred.stlouisfed.org/series/RECPROUSM156N', 10: 'https://fred.stlouisfed.org/series/BAA10Y', 11: 'https://fred.stlouisfed.org/series/ICSA',
 };
 const HARDSHIP_FRED_URLS = {
   100: 'https://fred.stlouisfed.org/series/W875RX1',
   101: 'https://fred.stlouisfed.org/series/PSAVERT',
   102: 'https://fred.stlouisfed.org/series/LNS12032194',
   103: 'https://fred.stlouisfed.org/series/DRCCLACBS',
-  104: 'https://fred.stlouisfed.org/series/RSXFS',
+  104: 'https://fred.stlouisfed.org/series/RRSFS',
   105: 'https://fred.stlouisfed.org/series/CIVPART',
   106: 'https://fred.stlouisfed.org/series/UMCSENT',
   107: 'https://fred.stlouisfed.org/series/LES1252881600Q',
@@ -1490,7 +1527,7 @@ const HARDSHIP_FRED_URLS = {
 const METHOD_TABLE_DESCS = {
   'Yield Curve (10y–3m)': 0,
   'Financial Conditions (NFCI)': 1,
-  'HY Credit Spread': 10,
+  'Corporate Credit Spread': 10,
   'Credit Conditions': 2,
   'Sahm Rule (Real-time)': 3,
   'Jobless Claims (4wk avg)': 11,
@@ -1499,7 +1536,7 @@ const METHOD_TABLE_DESCS = {
   'Consumer Sentiment z-score': 6,
   'Corporate Profits YoY': 7,
   'Industrial Production 6mo': 8,
-  'Recession Probability': 9,
+  'Smoothed Recession Probability': 9,
   'Real Personal Income ex-Transfers': 100,
   'Personal Saving Rate': 101,
   'Part-Time for Economic Reasons': 102,
@@ -1909,10 +1946,10 @@ async function loadData() {
   setStatus('loading');
   histScores = [];
   hardshipScores = [];
-  const liveSeries = ['DGS10', 'TB3MS', 'NFCI', 'DRTSCILM', 'SAHMREALTIME', 'CFNAI', 'PERMIT', 'UMCSENT', 'CP', 'INDPRO', 'RECPROUSM156N', 'USREC', 'BAMLH0A0HYM2', 'ICSA'];
-  const liveLimits = { DGS10: 760, TB3MS: 760, NFCI: 104, DRTSCILM: 12, SAHMREALTIME: 24, CFNAI: 24, PERMIT: 28, UMCSENT: 144, CP: 12, INDPRO: 24, RECPROUSM156N: 24, USREC: 48, BAMLH0A0HYM2: 760, ICSA: 110 };
-  const hardshipSeries = ['W875RX1', 'PSAVERT', 'LNS12032194', 'DRCCLACBS', 'RSXFS', 'CIVPART', 'UMCSENT', 'LES1252881600Q'];
-  const hardshipLimits = { W875RX1: 28, PSAVERT: 24, LNS12032194: 24, DRCCLACBS: 12, RSXFS: 28, CIVPART: 24, UMCSENT: 144, LES1252881600Q: 12 };
+  const liveSeries = ['DGS10', 'TB3MS', 'NFCI', 'DRTSCILM', 'SAHMREALTIME', 'CFNAI', 'PERMIT', 'UMCSENT', 'CP', 'INDPRO', 'RECPROUSM156N', 'USREC', 'BAA10Y', 'ICSA'];
+  const liveLimits = { DGS10: 760, TB3MS: 760, NFCI: 104, DRTSCILM: 12, SAHMREALTIME: 24, CFNAI: 24, PERMIT: 28, UMCSENT: 144, CP: 12, INDPRO: 24, RECPROUSM156N: 24, USREC: 48, BAA10Y: 760, ICSA: 110 };
+  const hardshipSeries = ['W875RX1', 'PSAVERT', 'LNS12032194', 'DRCCLACBS', 'RRSFS', 'CIVPART', 'UMCSENT', 'LES1252881600Q'];
+  const hardshipLimits = { W875RX1: 28, PSAVERT: 24, LNS12032194: 24, DRCCLACBS: 12, RRSFS: 28, CIVPART: 24, UMCSENT: 144, LES1252881600Q: 12 };
   try {
     const liveRes = await fetchSeriesGroup(liveSeries, liveLimits, {});
     liveData = liveRes.target;
@@ -1933,13 +1970,15 @@ async function loadData() {
 
 async function loadHistory() {
   document.getElementById('chartTitle').textContent = 'Reconstructing history…';
-  const histSeries = ['GS10', 'TB3MS', 'NFCI', 'DRTSCILM', 'SAHMREALTIME', 'CFNAI', 'PERMIT', 'UMCSENT', 'CP', 'INDPRO', 'RECPROUSM156N', 'USREC', 'BAMLH0A0HYM2', 'ICSA'];
-  const histLimits = { GS10: 600, TB3MS: 600, NFCI: 2800, DRTSCILM: 200, SAHMREALTIME: 600, CFNAI: 600, PERMIT: 600, UMCSENT: 600, CP: 200, INDPRO: 600, RECPROUSM156N: 600, USREC: 600, BAMLH0A0HYM2: 7800, ICSA: 3000 };
-  const hardshipSeries = ['W875RX1', 'PSAVERT', 'LNS12032194', 'DRCCLACBS', 'RSXFS', 'CIVPART', 'UMCSENT', 'LES1252881600Q'];
-  const hardshipLimits = { W875RX1: 600, PSAVERT: 600, LNS12032194: 600, DRCCLACBS: 200, RSXFS: 600, CIVPART: 600, UMCSENT: 600, LES1252881600Q: 200 };
+  const histSeries = ['GS10', 'TB3MS', 'NFCI', 'DRTSCILM', 'SAHMREALTIME', 'CFNAI', 'PERMIT', 'UMCSENT', 'CP', 'INDPRO', 'RECPROUSM156N', 'USREC', 'BAA10YM', 'ICSA'];
+  const histLimits = { GS10: 600, TB3MS: 600, NFCI: 2800, DRTSCILM: 200, SAHMREALTIME: 600, CFNAI: 600, PERMIT: 600, UMCSENT: 600, CP: 200, INDPRO: 600, RECPROUSM156N: 600, USREC: 600, BAA10YM: 600, ICSA: 3000 };
+  const hardshipSeries = ['W875RX1', 'PSAVERT', 'LNS12032194', 'DRCCLACBS', 'RRSFS', 'CIVPART', 'UMCSENT', 'LES1252881600Q'];
+  const hardshipLimits = { W875RX1: 600, PSAVERT: 600, LNS12032194: 600, DRCCLACBS: 200, RRSFS: 600, CIVPART: 600, UMCSENT: 600, LES1252881600Q: 200 };
   try {
     const histRes = await fetchSeriesGroup(histSeries, histLimits, {});
     histData = histRes.target;
+    // No first prints on this path; clear lookups cached from an earlier load.
+    buildVintageIndex({});
     histScores = reconstructHistory(histData);
     if (HARDSHIP_ENABLED) {
       const hardshipRes = await fetchSeriesGroup(hardshipSeries, hardshipLimits, {});
@@ -1964,7 +2003,7 @@ function toggleHardshipUi() {
     : 'Free key from <a href="https://fred.stlouisfed.org/docs/api/api_key.html" target="_blank" class="key-link">fred.stlouisfed.org</a> — takes 30 seconds · All 12 indicators + full historical chart use FRED only';
   document.getElementById('footerData').textContent = show
     ? 'Data: St. Louis Federal Reserve FRED API · Recession composite: 12 indicators · Hardship composite: 8 indicators when enabled'
-    : 'Data: St. Louis Federal Reserve FRED API · 12 indicators · Daily: Yield Curve, HY Spread · Weekly: NFCI, Jobless Claims · Monthly/Quarterly: all others';
+    : 'Data: St. Louis Federal Reserve FRED API · 12 indicators · Daily: Yield Curve, Credit Spread · Weekly: NFCI, Jobless Claims · Monthly/Quarterly: all others';
   document.getElementById('footerScale').textContent = show
     ? 'Both composites use 0–100 scoring · > 70 = healthier · 50–70 = elevated stress · < 50 = high stress · Each weight set sums to 100%'
     : 'Composite > 70 = Low Risk · 50–70 = Elevated · < 50 = High Risk · Weights sum to 100%';
@@ -1974,6 +2013,8 @@ function toggleHardshipUi() {
 }
 
 function renderDemo() {
+  // Growth cards match periods by date, so their samples need real month dates.
+  const monthsBack = n => offsetDate('2025-12-01', -n);
   setStatus('demo');
   liveData = {
     DGS10: [{ date: '2026-02-28', value: 4.15 }], TB3MS: [{ date: '2026-02-28', value: 4.42 }],
@@ -1983,22 +2024,22 @@ function renderDemo() {
     DRTSCILM: [{ date: '2025-10-01', value: 18 }, { date: '2025-07-01', value: 12 }, { date: '2025-04-01', value: 6 }, { date: '2025-01-01', value: 2 }],
     SAHMREALTIME: [{ date: '2026-01-01', value: 0.12 }, { date: '2025-12-01', value: 0.09 }, { date: '2025-11-01', value: 0.05 }],
     CFNAI: Array.from({ length: 24 }, (_, i) => ({ date: `2025-${String(12 - (i % 12)).padStart(2, '0')}-01`, value: -0.15 + Math.sin(i * 0.5) * 0.25 })),
-    PERMIT: Array.from({ length: 28 }, (_, i) => ({ date: `2025-${String(12 - (i % 12)).padStart(2, '0')}-01`, value: 1450 - i * 8 + Math.sin(i) * 25 })),
+    PERMIT: Array.from({ length: 28 }, (_, i) => ({ date: monthsBack(i), value: 1450 - i * 8 + Math.sin(i) * 25 })),
     UMCSENT: Array.from({ length: 144 }, (_, i) => ({ date: `${2014 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}-01`, value: 85 - i * 0.08 + Math.sin(i * 0.3) * 8 })).reverse(),
     CP: [{ date: '2025-10-01', value: 2890 }, { date: '2025-07-01', value: 2860 }, { date: '2025-04-01', value: 2835 }, { date: '2025-01-01', value: 2810 }, { date: '2024-10-01', value: 2850 }],
-    INDPRO: Array.from({ length: 24 }, (_, i) => ({ date: `2025-${String(12 - (i % 12)).padStart(2, '0')}-01`, value: 102.8 - i * 0.08 })),
+    INDPRO: Array.from({ length: 24 }, (_, i) => ({ date: monthsBack(i), value: 102.8 - i * 0.08 })),
     RECPROUSM156N: [{ date: '2025-11-01', value: 31 }, { date: '2025-08-01', value: 24 }, { date: '2025-05-01', value: 18 }],
     USREC: [],
-    BAMLH0A0HYM2: Array.from({ length: 760 }, (_, i) => ({ date: `2026-02-${String((i % 28) + 1).padStart(2, '0')}`, value: 4.2 + Math.sin(i * 0.05) * 0.5 })),
+    BAA10Y: Array.from({ length: 760 }, (_, i) => ({ date: `2026-02-${String((i % 28) + 1).padStart(2, '0')}`, value: 1.9 + Math.sin(i * 0.05) * 0.2 })),
     ICSA: Array.from({ length: 110 }, (_, i) => ({ date: `2025-${String(12 - Math.floor(i / 4)).padStart(2, '0')}-${String(28 - (i % 4) * 7).padStart(2, '0')}`, value: 245000 + Math.sin(i * 0.25) * 22000 })),
   };
   if (HARDSHIP_ENABLED) {
     hardshipLiveData = {
-      W875RX1: Array.from({ length: 28 }, (_, i) => ({ date: `2025-${String(12 - (i % 12)).padStart(2, '0')}-01`, value: 15620 + i * 8 + Math.sin(i * 0.3) * 18 })).reverse(),
+      W875RX1: Array.from({ length: 28 }, (_, i) => ({ date: monthsBack(27 - i), value: 15620 + i * 8 + Math.sin(i * 0.3) * 18 })).reverse(),
       PSAVERT: Array.from({ length: 24 }, (_, i) => ({ date: `2025-${String(12 - (i % 12)).padStart(2, '0')}-01`, value: 4.8 + Math.sin(i * 0.25) * 0.7 })).reverse(),
       LNS12032194: Array.from({ length: 24 }, (_, i) => ({ date: `2025-${String(12 - (i % 12)).padStart(2, '0')}-01`, value: 4700 + Math.sin(i * 0.3) * 500 })).reverse(),
       DRCCLACBS: [{ date: '2025-10-01', value: 3.4 }, { date: '2025-07-01', value: 3.2 }, { date: '2025-04-01', value: 3.1 }, { date: '2025-01-01', value: 2.9 }],
-      RSXFS: Array.from({ length: 28 }, (_, i) => ({ date: `2025-${String(12 - (i % 12)).padStart(2, '0')}-01`, value: 545000 + Math.sin(i * 0.2) * 9000 })).reverse(),
+      RRSFS: Array.from({ length: 28 }, (_, i) => ({ date: monthsBack(27 - i), value: 545000 + Math.sin(i * 0.2) * 9000 })).reverse(),
       CIVPART: Array.from({ length: 24 }, (_, i) => ({ date: `2025-${String(12 - (i % 12)).padStart(2, '0')}-01`, value: 62.6 + Math.sin(i * 0.18) * 0.35 })).reverse(),
       UMCSENT: Array.from({ length: 144 }, (_, i) => ({ date: `${2014 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}-01`, value: 82 - i * 0.06 + Math.sin(i * 0.2) * 7 })).reverse(),
       LES1252881600Q: [{ date: '2025-10-01', value: 375 }, { date: '2025-07-01', value: 373 }, { date: '2025-04-01', value: 372 }, { date: '2025-01-01', value: 371 }, { date: '2024-10-01', value: 373 }],
@@ -2021,7 +2062,7 @@ function renderSkeletonGrid(gridId, names) {
 }
 
 function renderSkeletons() {
-  renderSkeletonGrid('indGrid', ['Yield Curve', 'Financial Conditions', 'HY Credit Spread', 'Credit Conditions', 'Sahm Rule', 'Jobless Claims', 'CFNAI', 'Housing Permits', 'Consumer Sentiment', 'Corp. Profits', 'Industrial Prod.', 'Recession Prob.']);
+  renderSkeletonGrid('indGrid', ['Yield Curve', 'Financial Conditions', 'Corporate Credit Spread', 'Credit Conditions', 'Sahm Rule', 'Jobless Claims', 'CFNAI', 'Housing Permits', 'Consumer Sentiment', 'Corp. Profits', 'Industrial Prod.', 'Recession Prob.']);
   if (HARDSHIP_ENABLED) renderSkeletonGrid('hardshipGrid', ['Income', 'Saving Rate', 'Forced Part-Time', 'Card Delinquencies', 'Retail Sales', 'Participation', 'Sentiment', 'Median Earnings']);
 }
 

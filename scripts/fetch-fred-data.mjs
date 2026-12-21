@@ -26,19 +26,19 @@ const GROUPS = {
   live: {
     DGS10: 760, TB3MS: 760, NFCI: 104, DRTSCILM: 12, SAHMREALTIME: 24, CFNAI: 24,
     PERMIT: 28, UMCSENT: 144, CP: 12, INDPRO: 24, RECPROUSM156N: 24, USREC: 48,
-    BAMLH0A0HYM2: 760, ICSA: 110,
+    BAA10Y: 760, ICSA: 110,
   },
   hardshipLive: {
-    W875RX1: 28, PSAVERT: 24, LNS12032194: 24, DRCCLACBS: 12, RSXFS: 28,
+    W875RX1: 28, PSAVERT: 24, LNS12032194: 24, DRCCLACBS: 12, RRSFS: 28,
     CIVPART: 24, UMCSENT: 144, LES1252881600Q: 12,
   },
   hist: {
     GS10: 600, TB3MS: 600, NFCI: 2800, DRTSCILM: 200, SAHMREALTIME: 600, CFNAI: 600,
     PERMIT: 600, UMCSENT: 600, CP: 200, INDPRO: 600, RECPROUSM156N: 600, USREC: 600,
-    BAMLH0A0HYM2: 7800, ICSA: 3000,
+    BAA10YM: 600, ICSA: 3000,
   },
   hardshipHist: {
-    W875RX1: 600, PSAVERT: 600, LNS12032194: 600, DRCCLACBS: 200, RSXFS: 600,
+    W875RX1: 600, PSAVERT: 600, LNS12032194: 600, DRCCLACBS: 200, RRSFS: 600,
     CIVPART: 600, UMCSENT: 600, LES1252881600Q: 200,
   },
 };
@@ -78,7 +78,7 @@ async function fetchSeries(seriesId, limit, attempt = 1) {
 //
 //   1. Revision bias — today's value for Aug 2026 is not what was printed
 //      in Aug 2026. INDPRO's whole history shifted ~1 index point in the
-//      2026 annual benchmark revision; the NY Fed recession probability for
+//      2026 annual benchmark revision; the smoothed recession probability for
 //      Aug 2026 went 0.62% -> 0.20%.
 //   2. Publication-lag bias — Aug's industrial production is not published
 //      until mid-September, so an observer in August did not have it at all.
@@ -93,7 +93,7 @@ async function fetchSeries(seriesId, limit, attempt = 1) {
 // publication lag. Market rates are effectively same-day; SAHMREALTIME is
 // revision-proof by construction (that is the point of the real-time
 // variant), it just lands with the monthly jobs report.
-const NO_REVISION_LAG_DAYS = { GS10: 5, TB3MS: 1, DGS10: 1, BAMLH0A0HYM2: 1, SAHMREALTIME: 34 };
+const NO_REVISION_LAG_DAYS = { GS10: 5, TB3MS: 1, DGS10: 1, BAA10Y: 1, BAA10YM: 5, SAHMREALTIME: 34 };
 
 // Series that ARE revised and are scored in a composite, so the backtest
 // needs their first prints. Keyed by the limit used for the hist groups.
@@ -114,7 +114,7 @@ const VINTAGE_SERIES = {
   DRTSCILM: FULL(200), CFNAI: FULL(600), PERMIT: FULL(600), UMCSENT: FULL(600),
   CP: FULL(200), INDPRO: FULL(600), RECPROUSM156N: FULL(600), ICSA: FULL(3000),
   W875RX1: FULL(600), PSAVERT: FULL(600), LNS12032194: FULL(600),
-  DRCCLACBS: FULL(200), RSXFS: FULL(600), CIVPART: FULL(600),
+  DRCCLACBS: FULL(200), RRSFS: FULL(600), CIVPART: FULL(600),
   LES1252881600Q: FULL(200),
 };
 

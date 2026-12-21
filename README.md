@@ -106,8 +106,8 @@ recession composite.
 | Consumer Sentiment z-score | `UMCSENT` |
 | Corporate Profits YoY | `CP` |
 | Industrial Production 6mo | `INDPRO` |
-| Recession Probability | `RECPROUSM156N` |
-| HY Credit Spread | `BAMLH0A0HYM2` |
+| Smoothed Recession Probability (current month, Chauvet–Piger) | `RECPROUSM156N` |
+| Corporate Credit Spread | `BAA10Y` (history: `BAA10YM`) |
 | Jobless Claims | `ICSA` |
 
 ---
@@ -136,7 +136,7 @@ Regimes:
 | Personal Saving Rate | `PSAVERT` |
 | Part-Time for Economic Reasons | `LNS12032194` |
 | Credit Card Delinquency Rate | `DRCCLACBS` |
-| Real Retail Sales YoY | `RSXFS` |
+| Real Retail Sales YoY | `RRSFS` |
 | Labor Force Participation Rate | `CIVPART` |
 | Consumer Sentiment z-score | `UMCSENT` |
 | Real Median Weekly Earnings YoY | `LES1252881600Q` |
@@ -159,9 +159,9 @@ Those start dates are determined by series availability, not by UI preference.
 
 Most of these indicators are revised after first publication, some heavily.
 Industrial production's entire history shifted by about one index point in
-the 2026 annual benchmark revision; the NY Fed recession probability for
+the 2026 annual benchmark revision; the smoothed recession probability for
 Aug 2026 was first printed at 0.62% and later revised to 0.20%. Only the
-market series (`GS10`, `TB3MS`, `DGS10`, `BAMLH0A0HYM2`) are final when
+market series (`GS10`, `TB3MS`, `DGS10`, `BAA10Y`, `BAA10YM`) are final when
 published, and `SAHMREALTIME` is revision-proof by construction.
 
 Scoring a past month with today's numbers would be look-ahead bias twice
@@ -173,6 +173,10 @@ over, so the reconstruction does neither:
 - **Publication-lag bias.** An observation is withheld until its actual
   release date. August industrial production is not published until
   mid-September, so it does not enter an August score.
+
+Growth rates run from the latest period published at the time to the period
+exactly 12 (or 6) months before it. First prints of `INDPRO` and `W875RX1`
+are linked across base-year changes, which would otherwise look like growth.
 
 Live indicator cards are unaffected — they intentionally show the latest
 revised values, which is what "current conditions" means.
