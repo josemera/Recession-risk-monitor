@@ -1181,16 +1181,17 @@ function shiftDays(dateStr, days) {
 // can be rescaled to meet the first prints without affecting any score.
 const GROWTH_SERIES = ['PERMIT', 'CP', 'INDPRO', 'W875RX1', 'RRSFS', 'LES1252881600Q'];
 
-// Index-number and chained-dollar series: a new base year moves the level
-// without any real change. INDPRO "fell" 20% in Nov 2002 that way.
-const REBASED_SERIES = ['INDPRO', 'W875RX1'];
+// Series whose level gets redefined without any real change: a new base year
+// (INDPRO "fell" 20% in Nov 2002 that way) or, for retail sales, a benchmark
+// revision (RRSFS dropped 4.5% in Sep 2026).
+const REBASED_SERIES = ['INDPRO', 'W875RX1', 'RRSFS'];
 
 // First prints either side of a base-year change are not comparable. Such a
 // change shows up as a step in (first print / current value), which otherwise
-// drifts slowly: the known rebasings step by 6-25%, ordinary revisions by 3%
-// at most. Rescale everything before a step onto the newer base. Within a
+// drifts slowly: the known redefinitions step by 4-25%, ordinary revisions by
+// 3.3% at most. Rescale everything before a step onto the newer base. Within a
 // base period, growth between first prints is unchanged.
-const REBASE_STEP = 0.05;
+const REBASE_STEP = 0.035;
 function linkRebasings(rows, current) {
   const cur = new Map((current || []).map(o => [o.date, o.value]));
   let factor = 1, newerRatio = null;
