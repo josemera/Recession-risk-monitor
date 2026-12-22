@@ -625,7 +625,7 @@ body::before{
       <table class="method-table" id="recessionMethodTable">
         <thead><tr><th>Indicator</th><th>FRED Series</th><th>Weight</th><th>Green</th><th>Amber</th><th>Red</th></tr></thead>
         <tbody>
-          <tr><td>Yield Curve (10y–3m)</td><td>DGS10 − TB3MS</td><td class="wt">18%</td><td>> +1.0%</td><td>0–1%</td><td>< 0% (inverted)</td></tr>
+          <tr><td>Yield Curve (10y–3m)</td><td>T10Y3M</td><td class="wt">18%</td><td>> +1.0%</td><td>0–1%</td><td>< 0% (inverted)</td></tr>
           <tr><td>Financial Conditions (NFCI)</td><td>NFCI</td><td class="wt">13%</td><td>< 0 (loose)</td><td>0–0.5</td><td>> 0.5 (stress)</td></tr>
           <tr><td>Corporate Credit Spread</td><td>BAA10Y</td><td class="wt">8%</td><td>< 2%</td><td>2–3%</td><td>> 3% (stress)</td></tr>
           <tr><td>Credit Conditions</td><td>DRTSCILM</td><td class="wt">8%</td><td>< 0 (easing)</td><td>0–20 net tightening</td><td>> 20 tightening</td></tr>
@@ -700,13 +700,12 @@ const HARDSHIP_WEIGHTS = [0.16, 0.12, 0.14, 0.13, 0.14, 0.12, 0.10, 0.09];
 // ── API RESPONSE CONTRACTS ──────────────────────────────────────────────
 // liveData shape (arrays newest-first):
 // {
-//   DGS10, TB3MS, NFCI, DRTSCILM, SAHMREALTIME, CFNAI, PERMIT, UMCSENT,
+//   T10Y3M, NFCI, DRTSCILM, SAHMREALTIME, CFNAI, PERMIT, UMCSENT,
 //   CP, INDPRO, RECPROUSM156N, USREC, BAA10Y, ICSA: [{ date, value }]
-//   DGS10_MON, TB3MS_MON: [{ date, value }]
 // }
 //
-// histData shape mirrors liveData historical series, except the monthly GS10
-// and BAA10YM replace the daily DGS10 and BAA10Y.
+// histData shape mirrors liveData historical series, except the monthly
+// T10Y3MM and BAA10YM replace the daily T10Y3M and BAA10Y.
 //
 // ── HARDSHIP DATA CONTRACT ───────────────────────────────────────────────
 // hardshipLiveData shape (mirrors liveData convention — arrays newest-first):
@@ -835,8 +834,6 @@ async function loadFromSnapshot() {
   histScores = [];
   hardshipScores = [];
   liveData = snap.live;
-  liveData.DGS10_MON = dailyToMonthly(liveData.DGS10, 24);
-  liveData.TB3MS_MON = dailyToMonthly(liveData.TB3MS, 24);
   histData = snap.hist || {};
   // Must precede both reconstructions: they score every past month through
   // the vintage index built here.
@@ -1051,15 +1048,15 @@ function computeIndicators(data) {
   const inds = [];
 
   try {
-    const spread = getVal(data.DGS10) !== null && getVal(data.TB3MS) !== null ? getVal(data.DGS10) - getVal(data.TB3MS) : null;
+    const spread = getVal(data.T10Y3M);
     const score = spread !== null ? scoreLinear(spread, -1.5, 2.5) : 50;
     inds.push({
       id: 0, name: 'Yield Curve', sub: '10y – 3m Spread', value: spread !== null ? `${spread >= 0 ? '+' : ''}${spread.toFixed(2)}%` : '—',
-      date: data.DGS10?.[0]?.date, score: Math.round(score), signal: signalFor(0, spread),
-      spark: (data.DGS10_MON || []).slice().reverse().map((o, i) => o.value - (data.TB3MS_MON || []).slice().reverse()[i]?.value),
+      date: data.T10Y3M?.[0]?.date, score: Math.round(score), signal: signalFor(0, spread),
+      spark: dailyToMonthly(data.T10Y3M, 24).reverse().map(o => o.value),
       sparkLabel: '24mo monthly spread',
       tip: `Spread > 1% → green · 0–1% → amber · < 0% inverted → red\nBest single long-horizon recession predictor.`,
-      weight: '18%', liveSource: 'FRED: DGS10 − TB3MS'
+      weight: '18%', liveSource: 'FRED: T10Y3M'
     });
   } catch (e) { inds.push(errorInd(0, 'Yield Curve', '10y – 3m Spread', '18%')); }
 
@@ -1212,10 +1209,10 @@ let vintageCoverage = {}; // id -> { revisionHonest, firstPeriod } for the chart
 // publication-lag correction even where first prints are unavailable.
 // Final when published, so a vintage fetch would tell us nothing: these are
 // not "contaminated" when they fall back, they simply need a lag.
-const NEVER_REVISED = ['GS10', 'TB3MS', 'DGS10', 'BAA10Y', 'BAA10YM', 'T10Y3M', 'T10Y3MM', 'SAHMREALTIME'];
+const NEVER_REVISED = ['BAA10Y', 'BAA10YM', 'T10Y3M', 'T10Y3MM', 'SAHMREALTIME'];
 
 const FALLBACK_LAG_DAYS = {
-  GS10: 5, TB3MS: 1, DGS10: 1, BAA10Y: 1, BAA10YM: 5, SAHMREALTIME: 34,
+  BAA10Y: 1, BAA10YM: 5, SAHMREALTIME: 34,
   CFNAI: 52, PERMIT: 45, UMCSENT: 55, INDPRO: 45, RECPROUSM156N: 55,
   W875RX1: 55, PSAVERT: 55, LNS12032194: 34, DRCCLACBS: 60, RRSFS: 45,
   CIVPART: 34, LES1252881600Q: 45, CP: 85, DRTSCILM: 45, NFCI: 3, ICSA: 5,
@@ -1333,7 +1330,7 @@ function zKnownAt(id, arr, dateStr, n, minN) {
 // covers least: for recession that is RECPROUSM156N (vintages from 2012),
 // for hardship the quarterly earnings series (2015). Reporting one mixed
 // date would understate the recession chart.
-const RECESSION_SCORED = ['GS10','TB3MS','NFCI','DRTSCILM','SAHMREALTIME','CFNAI',
+const RECESSION_SCORED = ['T10Y3MM','NFCI','DRTSCILM','SAHMREALTIME','CFNAI',
   'PERMIT','UMCSENT','CP','INDPRO','RECPROUSM156N','BAA10YM','ICSA'];
 const HARDSHIP_SCORED = ['W875RX1','PSAVERT','LNS12032194','DRCCLACBS','RRSFS',
   'CIVPART','UMCSENT','LES1252881600Q'];
@@ -1389,8 +1386,7 @@ function renderVintageNote() {
 function computeCompositeForDate(dateStr, h) {
   const scores = [];
   try {
-    const gs10 = knownAt('GS10', h.GS10, dateStr), tb3 = knownAt('TB3MS', h.TB3MS, dateStr);
-    const spread = gs10 !== null && tb3 !== null ? gs10 - tb3 : null;
+    const spread = knownAt('T10Y3MM', h.T10Y3MM, dateStr);
     scores.push(spread !== null ? scoreLinear(spread, -1.5, 2.5) : 50);
     const nfci = knownAt('NFCI', h.NFCI, dateStr);
     scores.push(nfci !== null ? scoreLinear(-nfci, -2.0, 0.5) : 50);
@@ -1472,7 +1468,7 @@ const LEADING = [
   { id: 200, name: 'Yield Curve', sub: '10y – 3m Treasury Spread', live: 'T10Y3M', hist: 'T10Y3MM',
     range: [-1.5, 2.5], format: v => `${signed(v, 2)}%`, cuts: ['> +1.0%', '0–1%', '< 0% (inverted)'],
     measure: rows => rows[0][1],
-    about: 'Has inverted before every US recession since the 1970s. Uses same-day rates, so it can differ slightly from the Recession Risk card, which subtracts a monthly average.' },
+    about: 'Has inverted before every US recession since the 1970s. The Recession Risk score uses it too.' },
   { id: 201, name: 'Single-Family Permits', sub: 'YoY Change, 3-Month Average', live: 'PERMIT1', freshnessLag: 47,
     range: [-25, 15], format: v => `${signed(v, 1)}%`, cuts: ['> 0%', '−10% to 0%', '< −10%'],
     measure: rows => smoothedChange(rows, 12, (now, base) => (now / base - 1) * 100),
@@ -1754,7 +1750,7 @@ const INDICATOR_DESCRIPTIONS = {
 };
 
 const FRED_URLS = {
-  0: null, 1: 'https://fred.stlouisfed.org/series/NFCI', 2: 'https://fred.stlouisfed.org/series/DRTSCILM', 3: 'https://fred.stlouisfed.org/series/SAHMREALTIME',
+  0: 'https://fred.stlouisfed.org/series/T10Y3M', 1: 'https://fred.stlouisfed.org/series/NFCI', 2: 'https://fred.stlouisfed.org/series/DRTSCILM', 3: 'https://fred.stlouisfed.org/series/SAHMREALTIME',
   4: 'https://fred.stlouisfed.org/series/CFNAI', 5: 'https://fred.stlouisfed.org/series/PERMIT', 6: 'https://fred.stlouisfed.org/series/UMCSENT', 7: 'https://fred.stlouisfed.org/series/CP',
   8: 'https://fred.stlouisfed.org/series/INDPRO', 9: 'https://fred.stlouisfed.org/series/RECPROUSM156N', 10: 'https://fred.stlouisfed.org/series/BAA10Y', 11: 'https://fred.stlouisfed.org/series/ICSA',
 };
@@ -2230,15 +2226,13 @@ async function loadData() {
   histScores = [];
   hardshipScores = [];
   leadingScores = [];
-  const liveSeries = ['DGS10', 'TB3MS', 'NFCI', 'DRTSCILM', 'SAHMREALTIME', 'CFNAI', 'PERMIT', 'UMCSENT', 'CP', 'INDPRO', 'RECPROUSM156N', 'USREC', 'BAA10Y', 'ICSA'];
-  const liveLimits = { DGS10: 760, TB3MS: 760, NFCI: 104, DRTSCILM: 12, SAHMREALTIME: 24, CFNAI: 24, PERMIT: 28, UMCSENT: 144, CP: 12, INDPRO: 24, RECPROUSM156N: 24, USREC: 48, BAA10Y: 760, ICSA: 110 };
+  const liveSeries = ['T10Y3M', 'NFCI', 'DRTSCILM', 'SAHMREALTIME', 'CFNAI', 'PERMIT', 'UMCSENT', 'CP', 'INDPRO', 'RECPROUSM156N', 'USREC', 'BAA10Y', 'ICSA'];
+  const liveLimits = { T10Y3M: 760, NFCI: 104, DRTSCILM: 12, SAHMREALTIME: 24, CFNAI: 24, PERMIT: 28, UMCSENT: 144, CP: 12, INDPRO: 24, RECPROUSM156N: 24, USREC: 48, BAA10Y: 760, ICSA: 110 };
   const hardshipSeries = ['W875RX1', 'PSAVERT', 'LNS12032194', 'DRCCLACBS', 'RRSFS', 'CIVPART', 'UMCSENT', 'LES1252881600Q'];
   const hardshipLimits = { W875RX1: 28, PSAVERT: 24, LNS12032194: 24, DRCCLACBS: 12, RRSFS: 28, CIVPART: 24, UMCSENT: 144, LES1252881600Q: 12 };
   try {
     const liveRes = await fetchSeriesGroup(liveSeries, liveLimits, {});
     liveData = liveRes.target;
-    liveData.DGS10_MON = dailyToMonthly(liveData.DGS10, 24);
-    liveData.TB3MS_MON = dailyToMonthly(liveData.TB3MS, 24);
     leadingLiveData = (await fetchSeriesGroup(Object.keys(LEADING_LIVE_LIMITS), LEADING_LIVE_LIMITS, {})).target;
     if (HARDSHIP_ENABLED) {
       const hardshipRes = await fetchSeriesGroup(hardshipSeries, hardshipLimits, {});
@@ -2255,8 +2249,8 @@ async function loadData() {
 
 async function loadHistory() {
   document.getElementById('chartTitle').textContent = 'Reconstructing history…';
-  const histSeries = ['GS10', 'TB3MS', 'NFCI', 'DRTSCILM', 'SAHMREALTIME', 'CFNAI', 'PERMIT', 'UMCSENT', 'CP', 'INDPRO', 'RECPROUSM156N', 'USREC', 'BAA10YM', 'ICSA'];
-  const histLimits = { GS10: 600, TB3MS: 600, NFCI: 2800, DRTSCILM: 200, SAHMREALTIME: 600, CFNAI: 600, PERMIT: 600, UMCSENT: 600, CP: 200, INDPRO: 600, RECPROUSM156N: 600, USREC: 600, BAA10YM: 600, ICSA: 3000 };
+  const histSeries = ['T10Y3MM', 'NFCI', 'DRTSCILM', 'SAHMREALTIME', 'CFNAI', 'PERMIT', 'UMCSENT', 'CP', 'INDPRO', 'RECPROUSM156N', 'USREC', 'BAA10YM', 'ICSA'];
+  const histLimits = { T10Y3MM: 600, NFCI: 2800, DRTSCILM: 200, SAHMREALTIME: 600, CFNAI: 600, PERMIT: 600, UMCSENT: 600, CP: 200, INDPRO: 600, RECPROUSM156N: 600, USREC: 600, BAA10YM: 600, ICSA: 3000 };
   const hardshipSeries = ['W875RX1', 'PSAVERT', 'LNS12032194', 'DRCCLACBS', 'RRSFS', 'CIVPART', 'UMCSENT', 'LES1252881600Q'];
   const hardshipLimits = { W875RX1: 600, PSAVERT: 600, LNS12032194: 600, DRCCLACBS: 200, RRSFS: 600, CIVPART: 600, UMCSENT: 600, LES1252881600Q: 200 };
   try {
@@ -2304,9 +2298,7 @@ function renderDemo() {
   const monthsBack = n => offsetDate('2025-12-01', -n);
   setStatus('demo');
   liveData = {
-    DGS10: [{ date: '2026-02-28', value: 4.15 }], TB3MS: [{ date: '2026-02-28', value: 4.42 }],
-    DGS10_MON: Array.from({ length: 24 }, (_, i) => ({ date: `${i < 12 ? '2024' : '2025'}-${String((i % 12) + 1).padStart(2, '0')}-01`, value: 3.8 + Math.sin(i * 0.3) * 0.35 })).reverse(),
-    TB3MS_MON: Array.from({ length: 24 }, (_, i) => ({ date: `${i < 12 ? '2024' : '2025'}-${String((i % 12) + 1).padStart(2, '0')}-01`, value: 5.0 - i * 0.03 })).reverse(),
+    T10Y3M: Array.from({ length: 24 }, (_, i) => ({ date: monthsBack(i), value: 0.4 + Math.sin(i * 0.2) * 0.5 })),
     NFCI: Array.from({ length: 104 }, (_, i) => ({ date: `2025-${String(12 - Math.floor(i / 4)).padStart(2, '0')}-${String(28 - (i % 4) * 7).padStart(2, '0')}`, value: -0.08 + Math.sin(i * 0.25) * 0.12 })),
     DRTSCILM: [{ date: '2025-10-01', value: 18 }, { date: '2025-07-01', value: 12 }, { date: '2025-04-01', value: 6 }, { date: '2025-01-01', value: 2 }],
     SAHMREALTIME: [{ date: '2026-01-01', value: 0.12 }, { date: '2025-12-01', value: 0.09 }, { date: '2025-11-01', value: 0.05 }],

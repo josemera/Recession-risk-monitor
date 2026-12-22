@@ -100,7 +100,7 @@ recession composite.
 
 | Indicator | Series / Logic |
 |---|---|
-| Yield Curve | `DGS10 - TB3MS` |
+| Yield Curve | `T10Y3M` (history: `T10Y3MM`) |
 | Financial Conditions | `NFCI` |
 | Credit Conditions | `DRTSCILM` |
 | Sahm Rule | `SAHMREALTIME` |
@@ -197,7 +197,7 @@ Most of these indicators are revised after first publication, some heavily.
 Industrial production's entire history shifted by about one index point in
 the 2026 annual benchmark revision; the smoothed recession probability for
 Aug 2026 was first printed at 0.62% and later revised to 0.20%. Only the
-market series (`GS10`, `TB3MS`, `DGS10`, `BAA10Y`, `BAA10YM`) are final when
+market series (`T10Y3M`, `T10Y3MM`, `BAA10Y`, `BAA10YM`) are final when
 published, and `SAHMREALTIME` is revision-proof by construction.
 
 Scoring a past month with today's numbers would be look-ahead bias twice

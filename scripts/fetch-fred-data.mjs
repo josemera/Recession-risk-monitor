@@ -24,7 +24,7 @@ if (!API_KEY) {
 
 const GROUPS = {
   live: {
-    DGS10: 760, TB3MS: 760, NFCI: 104, DRTSCILM: 12, SAHMREALTIME: 24, CFNAI: 24,
+    T10Y3M: 760, NFCI: 104, DRTSCILM: 12, SAHMREALTIME: 24, CFNAI: 24,
     PERMIT: 28, UMCSENT: 144, CP: 12, INDPRO: 24, RECPROUSM156N: 24, USREC: 48,
     BAA10Y: 760, ICSA: 110,
   },
@@ -33,7 +33,7 @@ const GROUPS = {
     CIVPART: 24, UMCSENT: 144, LES1252881600Q: 12,
   },
   hist: {
-    GS10: 600, TB3MS: 600, NFCI: 2800, DRTSCILM: 200, SAHMREALTIME: 600, CFNAI: 600,
+    T10Y3MM: 600, NFCI: 2800, DRTSCILM: 200, SAHMREALTIME: 600, CFNAI: 600,
     PERMIT: 600, UMCSENT: 600, CP: 200, INDPRO: 600, RECPROUSM156N: 600, USREC: 600,
     BAA10YM: 600, ICSA: 3000,
   },
@@ -59,7 +59,7 @@ const EBP_URL = 'https://www.federalreserve.gov/econres/notes/feds-notes/ebp_csv
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // One network call per (series, limit) pair, cached so series that appear in
-// more than one group (UMCSENT, TB3MS, …) are only fetched once per limit.
+// more than one group (UMCSENT, ICSA, …) are only fetched once per limit.
 const cache = new Map();
 
 async function fetchEbp(limit) {
@@ -126,7 +126,7 @@ async function fetchSeries(seriesId, limit, attempt = 1) {
 // publication lag. Market rates are effectively same-day; SAHMREALTIME is
 // revision-proof by construction (that is the point of the real-time
 // variant), it just lands with the monthly jobs report.
-const NO_REVISION_LAG_DAYS = { GS10: 5, TB3MS: 1, DGS10: 1, BAA10Y: 1, BAA10YM: 5, T10Y3M: 1, T10Y3MM: 5, SAHMREALTIME: 34 };
+const NO_REVISION_LAG_DAYS = { BAA10Y: 1, BAA10YM: 5, T10Y3M: 1, T10Y3MM: 5, SAHMREALTIME: 34 };
 
 // Series that ARE revised and are scored in a composite, so the backtest
 // needs their first prints. Keyed by the limit used for the hist groups.
