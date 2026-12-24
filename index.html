@@ -194,6 +194,7 @@ body::before{
 .ind-card.signal-amber{border-top:2px solid var(--amber);}
 .ind-card.signal-green{border-top:2px solid var(--green);}
 .ind-card.signal-loading{border-top:2px solid var(--border2);}
+.ind-card.signal-info{border-top:2px solid var(--accent);}
 .ind-card::after{
   content:'';position:absolute;inset:0;pointer-events:none;border-radius:5px;
 }
@@ -211,6 +212,7 @@ body::before{
 .signal-dot.amber{background:var(--amber);box-shadow:0 0 6px var(--amber);}
 .signal-dot.green{background:var(--green);box-shadow:0 0 8px var(--green);}
 .signal-dot.loading{background:var(--border2);}
+.signal-dot.info{background:var(--accent);}
 
 .ind-value{
   font-family:var(--display);font-size:22px;line-height:1;margin:6px 0 2px;
@@ -249,10 +251,12 @@ body::before{
 .freshness.amber   { background:rgba(245,166,35,0.08);  color:var(--amber);      border:1px solid rgba(245,166,35,0.2); }
 .freshness.red     { background:rgba(240,70,90,0.08);   color:var(--red);        border:1px solid rgba(240,70,90,0.2);  }
 .freshness.loading { background:rgba(78,106,138,0.08);  color:var(--text-muted); border:1px solid rgba(78,106,138,0.2); }
+.freshness.info    { background:rgba(99,171,255,0.08);  color:var(--accent);     border:1px solid rgba(99,171,255,0.2); }
 .freshness-dot.green   { background:var(--green); }
 .freshness-dot.amber   { background:var(--amber); }
 .freshness-dot.red     { background:var(--red); }
 .freshness-dot.loading { background:var(--text-muted); }
+.freshness-dot.info    { background:var(--accent); }
 
 
 
@@ -347,6 +351,8 @@ body::before{
   font-size:9px;color:var(--text-muted);margin-top:6px;letter-spacing:0.5px;
 }
 .comp-prob strong{color:var(--text-dim);}
+.context-copy{font-size:11px;color:var(--text-dim);line-height:1.7;max-width:900px;}
+.context-copy p + p{margin-top:8px;}
 .comp-note{font-size:8px;color:var(--text-muted);margin-top:4px;letter-spacing:0.5px;}
 
 /* ── ZOOM CONTROLS ── */
@@ -540,6 +546,7 @@ body::before{
         <button class="toggle-tab active" id="contentTabRecession" onclick="setActiveContentSection('recession')">Recession Risk</button>
         <button class="toggle-tab" id="contentTabLeading" onclick="setActiveContentSection('leading')">Leading 6–12 Mo</button>
         <button class="toggle-tab" id="contentTabHardship" onclick="setActiveContentSection('hardship')">Economic Hardship</button>
+        <button class="toggle-tab" id="contentTabExposure" onclick="setActiveContentSection('exposure')">Top 10% Exposure</button>
       </div>
     </div>
 
@@ -617,9 +624,18 @@ body::before{
       </div>
     </div>
 
+    <div class="composite-card" id="exposureCard" style="display:none">
+      <div class="context-copy">
+        <div class="composite-label">Context only · Not scored</div>
+        <p>The wealthiest households do an outsized share of US spending, and much of their wealth is in stocks. This panel shows how exposed the economy is if they pull back.</p>
+        <p>It does not say how likely a recession is. Tested on data since 1992, these measures gave little or no early warning, so they do not affect any score.</p>
+      </div>
+    </div>
+
     <div class="indicators-grid" id="indGrid"></div>
     <div class="indicators-grid" id="leadingGrid" style="display:none"></div>
     <div class="indicators-grid" id="hardshipGrid" style="display:none"></div>
+    <div class="indicators-grid" id="exposureGrid" style="display:none"></div>
 
     <div class="method-card" id="recessionMethodCard">
       <table class="method-table" id="recessionMethodTable">
@@ -661,10 +677,16 @@ body::before{
         </tbody>
       </table>
     </div>
+    <div class="method-card" id="exposureMethodCard" style="display:none">
+      <table class="method-table" id="exposureMethodTable">
+        <thead><tr><th>Measure</th><th>FRED Series</th><th>How It Is Measured</th><th>How To Read It</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
   </div>
 
   <div class="footer">
-    <div id="footerData">Data: St. Louis Federal Reserve FRED API · Recession composite: 12 indicators · Leading composite: 7 indicators (excess bond premium from the Federal Reserve Board) · Hardship composite: 8 indicators when enabled</div>
+    <div id="footerData">Data: St. Louis Federal Reserve FRED API · Recession composite: 12 indicators · Leading composite: 7 indicators (excess bond premium from the Federal Reserve Board) · Hardship composite: 8 indicators when enabled · Top 10% exposure: 4 measures, not scored</div>
     <div id="footerScale">All composites use 0–100 scoring · > 70 = healthier · 50–70 = elevated stress · < 50 = high stress · Each weight set sums to 100%</div>
   </div>
   <div class="legal-footer">
@@ -730,6 +752,7 @@ let hardshipLiveData = {};
 let hardshipHistData = {};
 let leadingLiveData = {};
 let leadingHistData = {};
+let exposureData = {};
 let histScores = [];
 let hardshipScores = [];
 let leadingScores = [];
@@ -842,6 +865,7 @@ async function loadFromSnapshot() {
   leadingLiveData = snap.leadingLive || {};
   leadingHistData = snap.leadingHist || {};
   leadingScores = reconstructLeadingHistory(leadingHistData);
+  exposureData = snap.exposure || {};
   if (HARDSHIP_ENABLED) {
     hardshipLiveData = snap.hardshipLive || {};
     hardshipHistData = snap.hardshipHist || {};
@@ -1032,7 +1056,7 @@ function latestGrowth(arr, months) {
 }
 
 function sortBySeverity(inds) {
-  const order = { red: 0, amber: 1, green: 2, loading: 3 };
+  const order = { red: 0, amber: 1, green: 2, info: 2, loading: 3 };
   return [...inds].sort((a, b) => (order[a.signal] ?? 3) - (order[b.signal] ?? 3));
 }
 
@@ -1624,6 +1648,117 @@ function renderLeadingMethodTable() {
   }
 }
 
+// ── TOP 10% EXPOSURE (CONTEXT ONLY) ─────────────────────────────────────
+// How exposed the economy is to a pullback by the wealthiest households.
+// Deliberately unscored: tested since 1992, these measures separated the
+// year before a recession from normal times little better than chance, so
+// the cards carry no score, weight or red/amber/green signal and feed into
+// no composite. Do not add cutoffs here without a test that supports them.
+//
+//   rows(data)      [period, value, detail] newest first. The first row is
+//                   the card's value and the rest its trend line.
+const TOP_WEALTH = ['WFRBLT01026', 'WFRBLN09053'];   // top 1%, next 9%
+const OTHER_WEALTH = ['WFRBLN40080', 'WFRBLB50107']; // next 40%, bottom 50%
+const COLLEGE_JOBLESS = 'LNS14027662', HIGH_SCHOOL_JOBLESS = 'LNS14027660';
+const EXPOSURE_LIMITS = {
+  NASDAQCOM: 760, WFRBLT01026: 200, WFRBLN09053: 200, WFRBLN40080: 200, WFRBLB50107: 200,
+  LNS14027662: 40, LNS14027660: 40,
+};
+
+// Combines series period by period, skipping periods any of them lacks.
+function combineSeries(data, ids, combine) {
+  const lookups = ids.map(id => new Map((data[id] || []).map(o => [o.date, o.value])));
+  return (data[ids[0]] || [])
+    .map(o => [o.date, lookups.map(m => m.get(o.date))])
+    .filter(([, vals]) => !vals.includes(undefined))
+    .map(([date, vals]) => [date, combine(...vals)]);
+}
+
+// Percent change over exactly `months`; periods with no base are dropped.
+function growthRows(rows, months) {
+  const byPeriod = new Map(rows);
+  return rows
+    .map(([date, value]) => [date, value, byPeriod.get(offsetDate(date, -months))])
+    .filter(([, , base]) => base)
+    .map(([date, value, base]) => [date, (value / base - 1) * 100]);
+}
+
+// Averages, not single days: one volatile day can move a 6-month change by
+// several points. The newest month is the average so far.
+function monthlyAverages(arr) {
+  const months = new Map();
+  for (const { date, value } of arr || []) {
+    const month = date.slice(0, 7) + '-01';
+    if (!months.has(month)) months.set(month, []);
+    months.get(month).push(value);
+  }
+  return Array.from(months, ([month, vals]) => [month, mean(vals)]);
+}
+
+const EXPOSURE = [
+  { id: 300, name: 'Stock Market', series: ['NASDAQCOM'], trend: 24, trendLabel: '24mo trend',
+    rows: data => growthRows(monthlyAverages(data.NASDAQCOM), 6),
+    format: v => `${signed(v, 1)}%`, sub: () => '6-Month Change, Nasdaq Monthly Average',
+    method: 'Average for the latest month, so far, against six months earlier',
+    read: 'A sustained fall shrinks wealth at the top first',
+    about: 'The fastest available stand-in for wealth at the top. Markets also fall without a recession following, as in 2022.' },
+  { id: 301, name: 'Top 10% Share of Wealth', series: [...TOP_WEALTH, ...OTHER_WEALTH], trend: 200, trendLabel: 'since 1989', freshnessLag: 170,
+    rows: data => combineSeries(data, [...TOP_WEALTH, ...OTHER_WEALTH], (a, b, c, d) => (a + b) / (a + b + c + d) * 100),
+    format: v => `${v.toFixed(1)}%`, sub: () => 'Of All US Household Net Worth',
+    method: 'Net worth of the top 10% divided by that of all households',
+    read: 'Higher means more depends on fewer households',
+    about: 'Moves slowly. It shows how concentrated wealth is, not where the economy is heading.' },
+  { id: 302, name: 'Wealth Growth Gap', series: [...TOP_WEALTH, ...OTHER_WEALTH], trend: 40, trendLabel: '10yr trend', freshnessLag: 170,
+    rows: data => {
+      const top = growthRows(combineSeries(data, TOP_WEALTH, (a, b) => a + b), 12);
+      const rest = new Map(growthRows(combineSeries(data, OTHER_WEALTH, (a, b) => a + b), 12));
+      return top.filter(([date]) => rest.has(date)).map(([date, v]) => [date, v - rest.get(date), [v, rest.get(date)]]);
+    },
+    format: v => `${signed(v, 1)} pts`, sub: ([top, rest]) => `YoY: Top 10% ${signed(top, 1)}%, Bottom 90% ${signed(rest, 1)}%`,
+    method: 'Yearly net worth growth of the top 10% minus that of the bottom 90%',
+    read: 'Above zero, the top is pulling away; below zero, the gap is closing',
+    about: 'The K shape in one number. A closing gap is not always good news: the sharpest drops, as in 2022, came when stocks fell and the top lost wealth.' },
+  { id: 303, name: 'College-Graduate Unemployment', series: [COLLEGE_JOBLESS, HIGH_SCHOOL_JOBLESS], trend: 24, trendLabel: '24mo trend', freshnessLag: 34,
+    rows: data => combineSeries(data, [COLLEGE_JOBLESS, HIGH_SCHOOL_JOBLESS], (college, highSchool) => [college, highSchool])
+      .map(([date, pair]) => [date, pair[0], pair[1]]),
+    format: v => `${v.toFixed(1)}%`, sub: highSchool => `High-School Graduates: ${highSchool.toFixed(1)}%`,
+    method: 'Unemployment rate, age 25 and over, bachelor’s degree or higher',
+    read: 'A steady rise would mean layoffs are reaching higher earners',
+    about: 'A rough stand-in for higher earners, since unemployment is not published by income.' },
+];
+
+function computeExposureIndicators(data) {
+  return EXPOSURE.map(def => {
+    const rows = def.rows(data);
+    const base = {
+      id: def.id, name: def.name, unscored: true, score: null, sparkLabel: def.trendLabel,
+      liveSource: `FRED: ${def.series[0]}${def.series.length > 1 ? ` +${def.series.length - 1} more` : ''}`,
+      tip: `${def.read}.\n${def.about}`,
+    };
+    if (!rows.length) return { ...base, value: '—', sub: 'Waiting for the next data update', date: null, signal: 'loading', spark: null };
+    const [date, value, detail] = rows[0];
+    return {
+      ...base, value: def.format(value), sub: def.sub(detail), date, signal: 'info',
+      freshnessDate: def.freshnessLag ? offsetDateStr(date, def.freshnessLag) : data[def.series[0]][0].date,
+      spark: rows.slice(0, def.trend).map(r => r[1]).reverse(),
+    };
+  });
+}
+
+function renderExposure() {
+  const urls = Object.fromEntries(EXPOSURE.map(def => [def.id, `https://fred.stlouisfed.org/series/${def.series[0]}`]));
+  renderIndicators(computeExposureIndicators(exposureData), 'exposureGrid', urls);
+}
+
+function renderExposureMethodTable() {
+  document.querySelector('#exposureMethodTable tbody').innerHTML = EXPOSURE.map(def =>
+    `<tr><td>${def.name}</td><td>${def.series.join(', ')}</td><td>${def.method}</td><td>${def.read}</td></tr>`).join('');
+  for (const def of EXPOSURE) {
+    METHOD_TABLE_DESCS[def.name] = def.id;
+    INDICATOR_DESCRIPTIONS[def.id] = `<b>${def.name}</b><br>${def.about}`;
+  }
+}
+
 function reconstructHistory(h) {
   const out = [];
   const start = new Date(1990, 0, 1);
@@ -1676,6 +1811,10 @@ const RELEASE_SCHEDULE = {
   204: () => 'Monthly · ' + nextMonthlyRelease(18),
   205: () => 'Monthly · ' + nextMonthlyRelease('first-friday'),
   206: () => 'Monthly · ' + nextMonthlyRelease(8),
+  300: () => nextTradingDay(),
+  301: () => nextQuarterlyRelease([3, 6, 9, 12], 20),
+  302: () => nextQuarterlyRelease([3, 6, 9, 12], 20),
+  303: () => 'Monthly · ' + nextMonthlyRelease('first-friday'),
 };
 
 function nextTradingDay() {
@@ -1849,6 +1988,7 @@ function setActiveContentSection(section) {
     recession: { tab: 'contentTabRecession', card: 'compositeCard', grid: 'indGrid', method: 'recessionMethodCard', title: 'Recession Risk' },
     leading: { tab: 'contentTabLeading', card: 'leadingCompositeCard', grid: 'leadingGrid', method: 'leadingMethodCard', title: 'Leading 6–12 Months' },
     hardship: { tab: 'contentTabHardship', card: 'hardshipCompositeCard', grid: 'hardshipGrid', method: 'hardshipMethodCard', title: 'Economic Hardship' },
+    exposure: { tab: 'contentTabExposure', card: 'exposureCard', grid: 'exposureGrid', method: 'exposureMethodCard', title: 'Top 10% Exposure', detail: 'Context Only, Not Scored' },
   };
   for (const [key, ids] of Object.entries(sections)) {
     const active = key === section;
@@ -1857,7 +1997,7 @@ function setActiveContentSection(section) {
     document.getElementById(ids.grid).style.display = active ? 'grid' : 'none';
     document.getElementById(ids.method).style.display = active ? '' : 'none';
   }
-  document.getElementById('activeSectionHeader').textContent = `${sections[section].title} · Composite, Indicators & Signal Logic`;
+  document.getElementById('activeSectionHeader').textContent = `${sections[section].title} · ${sections[section].detail || 'Composite, Indicators & Signal Logic'}`;
   renderChartOnly();
 }
 
@@ -2003,7 +2143,7 @@ function genSparkPath(vals, w, h) {
 function renderIndicators(inds, gridId, urlMap) {
   const grid = document.getElementById(gridId);
   grid.innerHTML = '';
-  const colorMap = { red: 'var(--red)', amber: 'var(--amber)', green: 'var(--green)', loading: 'var(--border2)' };
+  const colorMap = { red: 'var(--red)', amber: 'var(--amber)', green: 'var(--green)', info: 'var(--accent)', loading: 'var(--border2)' };
   sortBySeverity(inds).forEach((ind, delay) => {
     const card = document.createElement('div');
     card.className = `ind-card signal-${ind.signal}`;
@@ -2013,8 +2153,9 @@ function renderIndicators(inds, gridId, urlMap) {
     const sparkSvg = path ? `<svg viewBox="0 0 200 28" preserveAspectRatio="none"><defs><linearGradient id="sg${ind.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${colorMap[ind.signal]}" stop-opacity="0.25"/><stop offset="100%" stop-color="${colorMap[ind.signal]}" stop-opacity="0"/></linearGradient></defs><path d="${path} L200,28 L0,28 Z" fill="url(#sg${ind.id})"/><path d="${path}" fill="none" stroke="${colorMap[ind.signal]}" stroke-width="1.5"/></svg>` : `<svg viewBox="0 0 200 28" preserveAspectRatio="none"><line x1="0" y1="14" x2="200" y2="14" stroke="var(--border)" stroke-width="1" stroke-dasharray="3 3"/></svg>`;
     const fresh = dataFreshness(ind.freshnessDate || ind.date);
     const url = urlMap[ind.id] || null;
-    card.innerHTML = `<div class="ind-top"><div class="ind-name">${ind.name}${url ? ' <span style="opacity:0.4;font-size:7px;vertical-align:middle">↗</span>' : ''}${ind.sharedLabel ? `<span class="ind-shared">${ind.sharedLabel}</span>` : ''}</div><div class="signal-dot ${ind.signal}"></div></div><div class="ind-value">${ind.value}</div><div class="ind-sub">${ind.sub}</div><div class="ind-date">${ind.date ? ind.date.slice(0, 7) : ''} · ${ind.liveSource}</div><div class="spark-wrap" title="${sparkLabel}">${sparkSvg}</div><div class="score-track"><div class="score-fill ${ind.signal}" style="width:${ind.score ?? 0}%"></div></div><div class="ind-footer"><span class="ind-score-label" style="color:${colorMap[ind.signal]}">${ind.score === null ? 'Not scored' : `Score: ${ind.score}/100`}</span><span class="ind-weight-label">Wt ${ind.weight}</span></div><div class="freshness ${ind.signal}"><span class="freshness-dot ${ind.signal}"></span>${fresh.label} · <span style="opacity:0.7">${sparkLabel}</span></div><div class="next-update">↻ Next update: ${RELEASE_SCHEDULE[ind.id] ? RELEASE_SCHEDULE[ind.id]() : 'Monthly'}</div>`;
-    card.addEventListener('mousemove', e => showTip(e, `${ind.name} (${ind.weight})`, ind.tip));
+    const scoreHtml = ind.unscored ? '' : `<div class="score-track"><div class="score-fill ${ind.signal}" style="width:${ind.score ?? 0}%"></div></div><div class="ind-footer"><span class="ind-score-label" style="color:${colorMap[ind.signal]}">${ind.score === null ? 'Not scored' : `Score: ${ind.score}/100`}</span><span class="ind-weight-label">Wt ${ind.weight}</span></div>`;
+    card.innerHTML = `<div class="ind-top"><div class="ind-name">${ind.name}${url ? ' <span style="opacity:0.4;font-size:7px;vertical-align:middle">↗</span>' : ''}${ind.sharedLabel ? `<span class="ind-shared">${ind.sharedLabel}</span>` : ''}</div><div class="signal-dot ${ind.signal}"></div></div><div class="ind-value">${ind.value}</div><div class="ind-sub">${ind.sub}</div><div class="ind-date">${ind.date ? ind.date.slice(0, 7) : ''} · ${ind.liveSource}</div><div class="spark-wrap" title="${sparkLabel}">${sparkSvg}</div>${scoreHtml}<div class="freshness ${ind.signal}"><span class="freshness-dot ${ind.signal}"></span>${fresh.label} · <span style="opacity:0.7">${sparkLabel}</span></div><div class="next-update">↻ Next update: ${RELEASE_SCHEDULE[ind.id] ? RELEASE_SCHEDULE[ind.id]() : 'Monthly'}</div>`;
+    card.addEventListener('mousemove', e => showTip(e, ind.unscored ? ind.name : `${ind.name} (${ind.weight})`, ind.tip));
     card.addEventListener('mouseleave', hideTip);
     if (url) card.addEventListener('click', () => window.open(url, '_blank', 'noopener'));
     grid.appendChild(card);
@@ -2227,6 +2368,7 @@ function renderAll() {
   renderIndicators(indicators, 'indGrid', FRED_URLS);
 
   renderLeading();
+  renderExposure();
 
   let hardshipScore = null;
   if (HARDSHIP_ENABLED) {
@@ -2275,6 +2417,7 @@ async function loadData() {
     const liveRes = await fetchSeriesGroup(liveSeries, liveLimits, {});
     liveData = liveRes.target;
     leadingLiveData = (await fetchSeriesGroup(Object.keys(LEADING_LIVE_LIMITS), LEADING_LIVE_LIMITS, {})).target;
+    exposureData = (await fetchSeriesGroup(Object.keys(EXPOSURE_LIMITS), EXPOSURE_LIMITS, {})).target;
     if (HARDSHIP_ENABLED) {
       const hardshipRes = await fetchSeriesGroup(hardshipSeries, hardshipLimits, {});
       hardshipLiveData = hardshipRes.target;
@@ -2324,7 +2467,7 @@ function toggleHardshipUi() {
     ? 'Free key from <a href="https://fred.stlouisfed.org/docs/api/api_key.html" target="_blank" class="key-link">fred.stlouisfed.org</a> — takes 30 seconds · All recession and hardship indicators + full historical chart use FRED only'
     : 'Free key from <a href="https://fred.stlouisfed.org/docs/api/api_key.html" target="_blank" class="key-link">fred.stlouisfed.org</a> — takes 30 seconds · All 12 indicators + full historical chart use FRED only';
   document.getElementById('footerData').textContent = show
-    ? 'Data: St. Louis Federal Reserve FRED API · Recession composite: 12 indicators · Leading composite: 7 indicators (excess bond premium from the Federal Reserve Board) · Hardship composite: 8 indicators when enabled'
+    ? 'Data: St. Louis Federal Reserve FRED API · Recession composite: 12 indicators · Leading composite: 7 indicators (excess bond premium from the Federal Reserve Board) · Hardship composite: 8 indicators when enabled · Top 10% exposure: 4 measures, not scored'
     : 'Data: St. Louis Federal Reserve FRED API · 12 indicators · Daily: Yield Curve, Credit Spread · Weekly: NFCI, Jobless Claims · Monthly/Quarterly: all others';
   document.getElementById('footerScale').textContent = show
     ? 'All composites use 0–100 scoring · > 70 = healthier · 50–70 = elevated stress · < 50 = high stress · Each weight set sums to 100%'
@@ -2364,6 +2507,16 @@ function renderDemo() {
     AWHMAN: series(40, monthsBack, i => 40.9 + Math.sin(i * 0.3) * 0.2),
     EBP: series(40, monthsBack, i => 0.05 + Math.sin(i * 0.3) * 0.2),
   };
+  const quartersBack = n => offsetDate('2025-07-01', -3 * n);
+  exposureData = {
+    NASDAQCOM: series(760, i => shiftDays('2025-12-31', -i), i => 22000 - i * 6 + Math.sin(i * 0.02) * 900),
+    WFRBLT01026: series(60, quartersBack, i => 5.0e7 * 0.985 ** i),
+    WFRBLN09053: series(60, quartersBack, i => 6.6e7 * 0.986 ** i),
+    WFRBLN40080: series(60, quartersBack, i => 5.2e7 * 0.988 ** i),
+    WFRBLB50107: series(60, quartersBack, i => 4.3e6 * 0.988 ** i),
+    LNS14027662: series(40, monthsBack, i => 2.8 + Math.sin(i * 0.3) * 0.2),
+    LNS14027660: series(40, monthsBack, i => 4.4 + Math.sin(i * 0.3) * 0.3),
+  };
   if (HARDSHIP_ENABLED) {
     hardshipLiveData = {
       W875RX1: Array.from({ length: 28 }, (_, i) => ({ date: monthsBack(27 - i), value: 15620 + i * 8 + Math.sin(i * 0.3) * 18 })).reverse(),
@@ -2395,6 +2548,7 @@ function renderSkeletonGrid(gridId, names) {
 function renderSkeletons() {
   renderSkeletonGrid('indGrid', ['Yield Curve', 'Financial Conditions', 'Corporate Credit Spread', 'Credit Conditions', 'Sahm Rule', 'Jobless Claims', 'CFNAI', 'Housing Permits', 'Consumer Sentiment', 'Corp. Profits', 'Industrial Prod.', 'Recession Prob.']);
   renderSkeletonGrid('leadingGrid', LEADING.map(d => d.name));
+  renderSkeletonGrid('exposureGrid', EXPOSURE.map(d => d.name));
   if (HARDSHIP_ENABLED) renderSkeletonGrid('hardshipGrid', ['Income', 'Saving Rate', 'Forced Part-Time', 'Card Delinquencies', 'Retail Sales', 'Participation', 'Sentiment', 'Median Earnings']);
 }
 
@@ -2417,6 +2571,7 @@ function attachMethodIcons() {
 document.addEventListener('DOMContentLoaded', () => {
   toggleHardshipUi();
   renderLeadingMethodTable();
+  renderExposureMethodTable();
   attachMethodIcons();
   const scroller = document.getElementById('chartScrollInner');
   const hoverTip = document.getElementById('chartHoverTip');

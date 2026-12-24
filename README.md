@@ -7,6 +7,8 @@ views of the US economy:
 - a **7-indicator Leading composite** (6–12 months ahead)
 - an **8-indicator Economic Hardship composite**
 
+It also has a **Top 10% Exposure** panel, which gives context and is not scored.
+
 The app runs directly from `index.html` with no backend, no build step, and no
 server. It fetches live data from the Federal Reserve Bank of St. Louis FRED
 API and reconstructs historical composite scores in the browser.
@@ -58,11 +60,12 @@ The chart always remains combined, regardless of which lower section is active.
 
 ### 2. Toggleable Analysis Section
 
-Below the chart is a single shared content area with three pill-style tabs:
+Below the chart is a single shared content area with four pill-style tabs:
 
 - **Recession Risk**
 - **Leading 6–12 Mo**
 - **Economic Hardship**
+- **Top 10% Exposure**
 
 Only one is shown at a time.
 
@@ -75,6 +78,11 @@ Only one is shown at a time.
 - hardship composite card
 - 8 hardship indicator cards
 - hardship methodology table
+
+**Top 10% Exposure** view contains:
+- a short explanation in place of a composite card
+- 4 unscored measures
+- a table of how each is measured and read
 
 No duplicated panels are shown simultaneously.
 
@@ -179,6 +187,45 @@ Regimes:
 
 The hardship tier is architecturally isolated from the recession tier. Even
 shared underlying series like `UMCSENT` are fetched and scored independently.
+
+---
+
+## Top 10% Exposure (Not Scored)
+
+The wealthiest households do an outsized share of US spending, though
+estimates of that share vary widely. This panel shows how exposed the economy
+is if they pull back. It says nothing about how likely a recession is, and it
+feeds into none of the scores.
+
+| Measure | FRED Series | Detail |
+|---|---|---|
+| Stock Market | `NASDAQCOM` | 6-month change in the monthly average |
+| Top 10% Share of Wealth | `WFRBLT01026`, `WFRBLN09053`, `WFRBLN40080`, `WFRBLB50107` | Top 10% net worth as a share of all households |
+| Wealth Growth Gap | same four series | Top 10% yearly growth minus bottom 90% |
+| College-Graduate Unemployment | `LNS14027662`, `LNS14027660` | Shown next to the high-school rate |
+
+### Why it is not scored
+
+Each measure was tested on how well it separated the 12 months before a
+recession from normal times, using monthly data since mid-1992. A result of
+0.5 is a coin flip and 1.0 is perfect. For wealth share and the growth gap,
+the better of the two directions is shown.
+
+| Measure | Result |
+|---|---|
+| Nasdaq, 6-month change | 0.62 |
+| Top 10% share of wealth | 0.62 |
+| Wealth growth gap | 0.61 |
+| College-graduate unemployment, 12-month change | 0.58 |
+| *Yield curve, for comparison* | *0.88* |
+
+Adding the Nasdaq or college unemployment to an approximation of the Leading
+composite did not improve it. The test covers only three recessions and uses
+today's revised data. If the economy depends more on wealthy households than
+it used to, history may understate the signal.
+
+There is no timely free series for top-10% spending itself: the Bureau of
+Labor Statistics survey is annual. These measures are stand-ins.
 
 ---
 

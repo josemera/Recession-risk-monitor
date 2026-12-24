@@ -49,6 +49,11 @@ const GROUPS = {
     T10Y3MM: 600, PERMIT1: 600, NFCINONFINLEVERAGE: 2800, ICSA: 3000,
     GAFDFSA066MSFRBPHI: 600, AWHMAN: 600, EBP: 600,
   },
+  // Context only. Never scored, so it needs no first prints.
+  exposure: {
+    NASDAQCOM: 760, WFRBLT01026: 200, WFRBLN09053: 200, WFRBLN40080: 200, WFRBLB50107: 200,
+    LNS14027662: 40, LNS14027660: 40,
+  },
 };
 
 // The excess bond premium is Fed staff research, published as a CSV on
