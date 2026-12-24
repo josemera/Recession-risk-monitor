@@ -232,16 +232,16 @@ const HARDSHIP_ENABLED = true;
 
 const FRED_URL = 'https://api.stlouisfed.org/fred/series/observations';
 // The yield curve is not here: it signals the year ahead, not conditions now,
-// so it belongs to the leading score. With it these weights were 18% for the
-// yield curve and 82% for the rest; they are that 82% scaled up to add to 1.
-const WEIGHTS = [0.16, 0.10, 0.11, 0.11, 0.10, 0.07, 0.07, 0.05, 0.05, 0.10, 0.08];
+// so it belongs to the leading score. Continuing claims take 9%, and the
+// other eleven keep their relative sizes.
+const WEIGHTS = [0.15, 0.09, 0.10, 0.10, 0.09, 0.06, 0.06, 0.05, 0.05, 0.09, 0.07, 0.09];
 const HARDSHIP_WEIGHTS = [0.16, 0.12, 0.14, 0.13, 0.14, 0.12, 0.10, 0.09];
 
 // ── API RESPONSE CONTRACTS ──────────────────────────────────────────────
 // liveData shape (arrays newest-first):
 // {
-//   NFCI, DRTSCILM, SAHMREALTIME, CFNAI, PERMIT, UMCSENT,
-//   CP, INDPRO, RECPROUSM156N, USREC, BAA10Y, ICSA: [{ date, value }]
+//   NFCI, DRTSCILM, SAHMREALTIME, CFNAIDIFF, PERMIT, UMCSENT,
+//   CP, INDPRO, RECPROUSM156N, USREC, BAA10Y, ICSA, CCSA: [{ date, value }]
 // }
 //
 // histData shape mirrors liveData historical series, except the monthly
@@ -470,7 +470,7 @@ function recessionFreshnessDate(seriesId, observationDate) {
   if (!observationDate) return null;
   const offsets = {
     SAHMREALTIME: 34,
-    CFNAI: 52,
+    CFNAIDIFF: 52,
     PERMIT: 45,
     UMCSENT: 55,
     INDPRO: 45,
@@ -510,7 +510,7 @@ const SIGNAL_RULES = {
   1:   { green: v => v < 0,      red: v => v > 0.5 },
   2:   { green: v => v < 0,      red: v => v > 20 },
   3:   { green: v => v < 0.10,   red: v => v >= 0.50 },
-  4:   { green: v => v > 0,      red: v => v < -0.7 },
+  4:   { green: v => v > -0.15,  red: v => v < -0.35 },
   5:   { green: v => v > 0,      red: v => v < -10 },
   6:   { green: v => v > 0,      red: v => v < -1 },
   7:   { green: v => v > 0,      red: v => v < -5 },
@@ -518,6 +518,7 @@ const SIGNAL_RULES = {
   9:   { green: v => v < 20,     red: v => v > 40 },
   10:  { green: v => v < 2,      red: v => v > 3 },
   11:  { green: v => v < 250000, red: v => v > 400000 },
+  12:  { green: v => v < 0,      red: v => v > 15 },
   100: { green: v => v > 1,      red: v => v < -1 },
   101: { green: v => v > 7,      red: v => v < 4 },
   102: { green: v => v < 3,      red: v => v > 4.5 },
@@ -587,6 +588,8 @@ function zScore(vals) {
 const REC_PROB_RANGE = [-80, 0];          // 0% scores 100, 80% scores 0
 const PART_TIME_RANGE = [-6, -2];         // % of the employed
 const PRIME_AGE_RANGE = [74, 82];         // % of 25-to-54-year-olds
+const DIFFUSION_RANGE = [-0.7, 0.2];      // CFNAI diffusion index
+const CONT_CLAIMS_RANGE = [-40, 10];      // % change from a year ago, sign flipped
 const partTimeShare = (partTime, employed) => partTime !== null && employed ? partTime / employed * 100 : null;
 
 function computeIndicators(data) {
@@ -596,45 +599,47 @@ function computeIndicators(data) {
   try {
     const val = getVal(data.NFCI);
     const score = val !== null ? scoreLinear(-val, -2.0, 0.5) : null;
-    inds.push({ id: 1, name: 'Financial Conditions', sub: 'Chicago Fed NFCI (Weekly)', value: val !== null ? `${val >= 0 ? '+' : ''}${val.toFixed(3)}` : '—', date: data.NFCI?.[0]?.date, score: roundOrNull(score), exactScore: score, signal: signalFor(1, val), spark: getSparkValues(data.NFCI, 24), tip: `< 0 looser than avg → green · 0–0.5 → amber · > 0.5 tightening stress → red\nChicago Fed National Financial Conditions Index.`, weight: '16%', liveSource: 'FRED: NFCI' });
-  } catch (e) { inds.push(errorInd(1, 'Financial Conditions', 'Chicago Fed NFCI', '16%')); }
+    inds.push({ id: 1, name: 'Financial Conditions', sub: 'Chicago Fed NFCI (Weekly)', value: val !== null ? `${val >= 0 ? '+' : ''}${val.toFixed(3)}` : '—', date: data.NFCI?.[0]?.date, score: roundOrNull(score), exactScore: score, signal: signalFor(1, val), spark: getSparkValues(data.NFCI, 24), tip: `< 0 looser than avg → green · 0–0.5 → amber · > 0.5 tightening stress → red\nChicago Fed National Financial Conditions Index.`, weight: '15%', liveSource: 'FRED: NFCI' });
+  } catch (e) { inds.push(errorInd(1, 'Financial Conditions', 'Chicago Fed NFCI', '15%')); }
 
   try {
     const val = getVal(data.DRTSCILM);
     const score = val !== null ? scoreLinear(-val, -50, 30) : null;
-    inds.push({ id: 2, name: 'Credit Conditions', sub: 'Net % Tightening C&I Standards', value: val !== null ? `${val > 0 ? '+' : ''}${val.toFixed(1)}%` : '—', date: data.DRTSCILM?.[0]?.date, freshnessDate: offsetDateStr(data.DRTSCILM?.[0]?.date, 60), score: roundOrNull(score), exactScore: score, signal: signalFor(2, val), spark: getSparkValues(data.DRTSCILM, 12).map(v => v !== null ? -v : null), sparkLabel: 'last 3 years', tip: `Net % tightening: < 0 easing → green · 0–20 → amber · > 20 severe → red\nFed Sr. Loan Officer Survey (quarterly).`, weight: '10%', liveSource: 'FRED: DRTSCILM' });
-  } catch (e) { inds.push(errorInd(2, 'Credit Conditions', 'Sr Loan Officer Survey', '10%')); }
+    inds.push({ id: 2, name: 'Credit Conditions', sub: 'Net % Tightening C&I Standards', value: val !== null ? `${val > 0 ? '+' : ''}${val.toFixed(1)}%` : '—', date: data.DRTSCILM?.[0]?.date, freshnessDate: offsetDateStr(data.DRTSCILM?.[0]?.date, 60), score: roundOrNull(score), exactScore: score, signal: signalFor(2, val), spark: getSparkValues(data.DRTSCILM, 12).map(v => v !== null ? -v : null), sparkLabel: 'last 3 years', tip: `Net % tightening: < 0 easing → green · 0–20 → amber · > 20 severe → red\nFed Sr. Loan Officer Survey (quarterly).`, weight: '9%', liveSource: 'FRED: DRTSCILM' });
+  } catch (e) { inds.push(errorInd(2, 'Credit Conditions', 'Sr Loan Officer Survey', '9%')); }
 
   try {
     const val = getVal(data.SAHMREALTIME);
     const score = val !== null ? scoreLinear(-val, -0.6, 0.1) : null;
-    inds.push({ id: 3, name: 'Sahm Rule', sub: 'Real-Time Recession Indicator', value: val !== null ? val.toFixed(2) : '—', date: data.SAHMREALTIME?.[0]?.date, freshnessDate: recessionFreshnessDate('SAHMREALTIME', data.SAHMREALTIME?.[0]?.date), score: roundOrNull(score), exactScore: score, signal: signalFor(3, val), spark: getSparkValues(data.SAHMREALTIME, 24).map(v => v !== null ? -v : null), tip: `< 0.10 → green · 0.10–0.50 → amber · ≥ 0.50 → red (recession signal)\nSahm Rule real-time estimate.`, weight: '11%', liveSource: 'FRED: SAHMREALTIME' });
-  } catch (e) { inds.push(errorInd(3, 'Sahm Rule', 'Real-Time Indicator', '11%')); }
+    inds.push({ id: 3, name: 'Sahm Rule', sub: 'Real-Time Recession Indicator', value: val !== null ? val.toFixed(2) : '—', date: data.SAHMREALTIME?.[0]?.date, freshnessDate: recessionFreshnessDate('SAHMREALTIME', data.SAHMREALTIME?.[0]?.date), score: roundOrNull(score), exactScore: score, signal: signalFor(3, val), spark: getSparkValues(data.SAHMREALTIME, 24).map(v => v !== null ? -v : null), tip: `< 0.10 → green · 0.10–0.50 → amber · ≥ 0.50 → red (recession signal)\nSahm Rule real-time estimate.`, weight: '10%', liveSource: 'FRED: SAHMREALTIME' });
+  } catch (e) { inds.push(errorInd(3, 'Sahm Rule', 'Real-Time Indicator', '10%')); }
 
   try {
-    const val = getVal(data.CFNAI);
-    const score = val !== null ? scoreLinear(val, -2.0, 0.5) : null;
-    inds.push({ id: 4, name: 'CFNAI', sub: 'Chicago Fed Activity Index', value: val !== null ? val.toFixed(2) : '—', date: data.CFNAI?.[0]?.date, freshnessDate: recessionFreshnessDate('CFNAI', data.CFNAI?.[0]?.date), score: roundOrNull(score), exactScore: score, signal: signalFor(4, val), spark: getSparkValues(data.CFNAI, 24), tip: `> 0 above trend → green · −0.7 to 0 → amber · < −0.7 recession threshold → red\nChicago Fed National Activity Index.`, weight: '11%', liveSource: 'FRED: CFNAI' });
-  } catch (e) { inds.push(errorInd(4, 'CFNAI', 'Chicago Fed Activity Index', '11%')); }
+    // Breadth, not the monthly headline: the Chicago Fed's recession cutoffs
+    // are defined on three-month measures, and one month is noisy.
+    const val = getVal(data.CFNAIDIFF);
+    const score = val !== null ? scoreLinear(val, ...DIFFUSION_RANGE) : null;
+    inds.push({ id: 4, name: 'CFNAI Diffusion Index', sub: 'Chicago Fed: Breadth of Activity, 3-Month Average', value: val !== null ? val.toFixed(2) : '—', date: data.CFNAIDIFF?.[0]?.date, freshnessDate: recessionFreshnessDate('CFNAIDIFF', data.CFNAIDIFF?.[0]?.date), score: roundOrNull(score), exactScore: score, signal: signalFor(4, val), spark: getSparkValues(data.CFNAIDIFF, 24), tip: `> −0.15 → green · −0.35 to −0.15 → amber · < −0.35 recession threshold → red\nChicago Fed National Activity Index, diffusion index.`, weight: '10%', liveSource: 'FRED: CFNAIDIFF' });
+  } catch (e) { inds.push(errorInd(4, 'CFNAI Diffusion Index', 'Chicago Fed: Breadth of Activity, 3-Month Average', '10%')); }
 
   try {
     const yoy = latestGrowth(data.PERMIT, 12);
     const score = yoy !== null ? scoreLinear(yoy, -20, 15) : null;
-    inds.push({ id: 5, name: 'Housing Permits', sub: 'Year-over-Year Change', value: yoy !== null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%` : '—', date: data.PERMIT?.[0]?.date, freshnessDate: recessionFreshnessDate('PERMIT', data.PERMIT?.[0]?.date), score: roundOrNull(score), exactScore: score, signal: signalFor(5, yoy), spark: getSparkValues(data.PERMIT, 24), tip: `YoY > 0% → green · −10–0% → amber · < −10% trending down → red\nBuilding permits for new housing units.`, weight: '10%', liveSource: 'FRED: PERMIT' });
-  } catch (e) { inds.push(errorInd(5, 'Housing Permits', 'YoY Change', '10%')); }
+    inds.push({ id: 5, name: 'Housing Permits', sub: 'Year-over-Year Change', value: yoy !== null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%` : '—', date: data.PERMIT?.[0]?.date, freshnessDate: recessionFreshnessDate('PERMIT', data.PERMIT?.[0]?.date), score: roundOrNull(score), exactScore: score, signal: signalFor(5, yoy), spark: getSparkValues(data.PERMIT, 24), tip: `YoY > 0% → green · −10–0% → amber · < −10% trending down → red\nBuilding permits for new housing units.`, weight: '9%', liveSource: 'FRED: PERMIT' });
+  } catch (e) { inds.push(errorInd(5, 'Housing Permits', 'YoY Change', '9%')); }
 
   try {
     const z = zScore((data.UMCSENT || []).slice(0, SENTIMENT_WINDOW).map(o => o.value));
     if (z === null) throw new Error('insufficient UMCSENT');
     const score = scoreLinear(z, -2.5, 1.5);
-    inds.push({ id: 6, name: 'Consumer Sentiment', sub: 'UMich Index (z-score)', value: `${z >= 0 ? '+' : ''}${z.toFixed(2)}σ`, date: data.UMCSENT?.[0]?.date, freshnessDate: recessionFreshnessDate('UMCSENT', data.UMCSENT?.[0]?.date), score: roundOrNull(score), exactScore: score, signal: signalFor(6, z), spark: getSparkValues(data.UMCSENT, 24), tip: `z > 0 → green · −1σ to 0 → amber · < −1σ → red\nUniversity of Michigan Consumer Sentiment vs 10yr history.`, weight: '7%', liveSource: 'FRED: UMCSENT' });
-  } catch (e) { inds.push(errorInd(6, 'Consumer Sentiment', 'UMich z-score', '7%')); }
+    inds.push({ id: 6, name: 'Consumer Sentiment', sub: 'UMich Index (z-score)', value: `${z >= 0 ? '+' : ''}${z.toFixed(2)}σ`, date: data.UMCSENT?.[0]?.date, freshnessDate: recessionFreshnessDate('UMCSENT', data.UMCSENT?.[0]?.date), score: roundOrNull(score), exactScore: score, signal: signalFor(6, z), spark: getSparkValues(data.UMCSENT, 24), tip: `z > 0 → green · −1σ to 0 → amber · < −1σ → red\nUniversity of Michigan Consumer Sentiment vs 10yr history.`, weight: '6%', liveSource: 'FRED: UMCSENT' });
+  } catch (e) { inds.push(errorInd(6, 'Consumer Sentiment', 'UMich z-score', '6%')); }
 
   try {
     const yoy = latestGrowth(data.CP, 12);
     const score = yoy !== null ? scoreLinear(yoy, -10, 10) : null;
-    inds.push({ id: 7, name: 'Corporate Profits', sub: 'NIPA Profits YoY (Quarterly)', value: yoy !== null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%` : '—', date: data.CP?.[0]?.date, freshnessDate: offsetDateStr(data.CP?.[0]?.date, 90), score: roundOrNull(score), exactScore: score, signal: signalFor(7, yoy), spark: getSparkValues(data.CP, 12), sparkLabel: 'last 3 years', tip: `YoY > 0% → green · −5–0% → amber · < −5% → red\nNIPA corporate profits (quarterly, FRED).`, weight: '7%', liveSource: 'FRED: CP' });
-  } catch (e) { inds.push(errorInd(7, 'Corporate Profits', 'NIPA YoY', '7%')); }
+    inds.push({ id: 7, name: 'Corporate Profits', sub: 'NIPA Profits YoY (Quarterly)', value: yoy !== null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%` : '—', date: data.CP?.[0]?.date, freshnessDate: offsetDateStr(data.CP?.[0]?.date, 90), score: roundOrNull(score), exactScore: score, signal: signalFor(7, yoy), spark: getSparkValues(data.CP, 12), sparkLabel: 'last 3 years', tip: `YoY > 0% → green · −5–0% → amber · < −5% → red\nNIPA corporate profits (quarterly, FRED).`, weight: '6%', liveSource: 'FRED: CP' });
+  } catch (e) { inds.push(errorInd(7, 'Corporate Profits', 'NIPA YoY', '6%')); }
 
   try {
     const change = latestGrowth(data.INDPRO, 6);
@@ -651,15 +656,22 @@ function computeIndicators(data) {
   try {
     const val = getVal(data.BAA10Y);
     const score = val !== null ? scoreLinear(-val, -6, -1.5) : null;
-    inds.push({ id: 10, name: 'Corporate Credit Spread', sub: 'Moody\'s Baa – 10y Treasury (Daily)', value: val !== null ? `${val.toFixed(2)}%` : '—', date: data.BAA10Y?.[0]?.date, score: roundOrNull(score), exactScore: score, signal: signalFor(10, val), spark: dailyToMonthly(data.BAA10Y, 24).reverse().map(o => o.value), sparkLabel: 'last 24 months', tip: `< 2% → green · 2–3% → amber · > 3% credit stress → red\nMoody's Baa corporate bond yield minus the 10-year Treasury.`, weight: '10%', liveSource: 'FRED: BAA10Y' });
-  } catch (e) { inds.push(errorInd(10, 'Corporate Credit Spread', 'Baa – 10y Treasury', '10%')); }
+    inds.push({ id: 10, name: 'Corporate Credit Spread', sub: 'Moody\'s Baa – 10y Treasury (Daily)', value: val !== null ? `${val.toFixed(2)}%` : '—', date: data.BAA10Y?.[0]?.date, score: roundOrNull(score), exactScore: score, signal: signalFor(10, val), spark: dailyToMonthly(data.BAA10Y, 24).reverse().map(o => o.value), sparkLabel: 'last 24 months', tip: `< 2% → green · 2–3% → amber · > 3% credit stress → red\nMoody's Baa corporate bond yield minus the 10-year Treasury.`, weight: '9%', liveSource: 'FRED: BAA10Y' });
+  } catch (e) { inds.push(errorInd(10, 'Corporate Credit Spread', 'Baa – 10y Treasury', '9%')); }
 
   try {
     const weeks = (data.ICSA || []).slice(0, 4);
     const avg4 = weeks.length === 4 ? weeks.reduce((sum, row) => sum + row.value, 0) / 4 : NaN;
     const score = Number.isFinite(avg4) ? scoreLinear(-avg4, -600000, -200000) : null;
-    inds.push({ id: 11, name: 'Jobless Claims', sub: '4-Week Avg Initial Claims (Weekly)', value: Number.isFinite(avg4) ? `${(avg4 / 1000).toFixed(0)}k` : '—', date: data.ICSA?.[0]?.date, score: roundOrNull(score), exactScore: score, signal: signalFor(11, avg4), spark: getSparkValues(data.ICSA, 104).map(v => v !== null ? -v : null), sparkLabel: 'last 2 years', tip: `4wk avg < 250k → green · 250–400k → amber · > 400k → red\nWeekly initial unemployment insurance claims.`, weight: '8%', liveSource: 'FRED: ICSA' });
-  } catch (e) { inds.push(errorInd(11, 'Jobless Claims', '4-Week Avg', '8%')); }
+    inds.push({ id: 11, name: 'Jobless Claims', sub: '4-Week Avg Initial Claims (Weekly)', value: Number.isFinite(avg4) ? `${(avg4 / 1000).toFixed(0)}k` : '—', date: data.ICSA?.[0]?.date, score: roundOrNull(score), exactScore: score, signal: signalFor(11, avg4), spark: getSparkValues(data.ICSA, 104).map(v => v !== null ? -v : null), sparkLabel: 'last 2 years', tip: `4wk avg < 250k → green · 250–400k → amber · > 400k → red\nWeekly initial unemployment insurance claims.`, weight: '7%', liveSource: 'FRED: ICSA' });
+  } catch (e) { inds.push(errorInd(11, 'Jobless Claims', '4-Week Avg', '7%')); }
+
+  try {
+    const rows = (data.CCSA || []).map(o => [o.date, o.value]);
+    const val = rows.length ? fourWeekTrend(rows) : null;
+    const score = val !== null ? scoreLinear(-val, ...CONT_CLAIMS_RANGE) : null;
+    inds.push({ id: 12, name: 'Continuing Jobless Claims', sub: '4-Week Average vs a Year Ago (Weekly)', value: val !== null ? `${signed(val, 1)}%` : '—', date: data.CCSA?.[0]?.date, score: roundOrNull(score), exactScore: score, signal: signalFor(12, val), spark: getSparkValues(data.CCSA, 104).map(v => v !== null ? -v : null), sparkLabel: 'last 2 years', tip: `< 0% → green · 0–15% → amber · > 15% → red\nPeople still collecting unemployment benefits, compared with a year earlier.`, weight: '9%', liveSource: 'FRED: CCSA' });
+  } catch (e) { inds.push(errorInd(12, 'Continuing Jobless Claims', '4-Week Average vs a Year Ago', '9%')); }
 
   return inds;
 }
@@ -745,7 +757,7 @@ const NEVER_REVISED = ['BAA10Y', 'BAA10YM', 'T10Y3M', 'T10Y3MM', 'SAHMREALTIME']
 
 const FALLBACK_LAG_DAYS = {
   BAA10Y: 1, BAA10YM: 5, SAHMREALTIME: 34,
-  CFNAI: 52, PERMIT: 45, UMCSENT: 55, INDPRO: 45, RECPROUSM156N: 55,
+  CFNAIDIFF: 52, CCSA: 12, PERMIT: 45, UMCSENT: 55, INDPRO: 45, RECPROUSM156N: 55,
   W875RX1: 55, PSAVERT: 55, LNS12032194: 34, DRCCLACBS: 60, RRSFS: 45,
   LNS12300060: 34, CE16OV: 34, LES1252881600Q: 45, CP: 85, DRTSCILM: 45, NFCI: 3, ICSA: 5,
   T10Y3M: 1, T10Y3MM: 5, PERMIT1: 47, AWHMAN: 34, GAFDFSA066MSFRBPHI: 20,
@@ -858,8 +870,8 @@ function zKnownAt(id, arr, dateStr) {
 // covers least: for recession that is RECPROUSM156N (vintages from 2012),
 // for hardship the quarterly earnings series (2015). Reporting one mixed
 // date would understate the recession chart.
-const RECESSION_SCORED = ['NFCI','DRTSCILM','SAHMREALTIME','CFNAI',
-  'PERMIT','UMCSENT','CP','INDPRO','RECPROUSM156N','BAA10YM','ICSA'];
+const RECESSION_SCORED = ['NFCI','DRTSCILM','SAHMREALTIME','CFNAIDIFF',
+  'PERMIT','UMCSENT','CP','INDPRO','RECPROUSM156N','BAA10YM','ICSA','CCSA'];
 const HARDSHIP_SCORED = ['W875RX1','PSAVERT','LNS12032194','CE16OV','DRCCLACBS','RRSFS',
   'LNS12300060','UMCSENT','LES1252881600Q'];
 
@@ -907,11 +919,13 @@ function recessionScoresForDate(dateStr, h) {
   const flip = val => val === null ? null : -val;
   // Four weeks of claims, as on today's card; fewer is not an average.
   const claims = windowKnownAt('ICSA', h.ICSA, dateStr, 4);
+  const continuing = rowsFor('CCSA', h.CCSA), newest = continuing.findIndex(r => r[2] <= dateStr);
+  const continuingTrend = newest < 0 ? null : fourWeekTrend(continuing.slice(newest));
   return [
     score(flip(knownAt('NFCI', h.NFCI, dateStr)), -2.0, 0.5),
     score(flip(knownAt('DRTSCILM', h.DRTSCILM, dateStr)), -50, 30),
     score(flip(knownAt('SAHMREALTIME', h.SAHMREALTIME, dateStr)), -0.6, 0.1),
-    score(knownAt('CFNAI', h.CFNAI, dateStr), -2.0, 0.5),
+    score(knownAt('CFNAIDIFF', h.CFNAIDIFF, dateStr), ...DIFFUSION_RANGE),
     score(growthKnownAt('PERMIT', h.PERMIT, dateStr, 12), -20, 15),
     score(zKnownAt('UMCSENT', h.UMCSENT, dateStr), -2.5, 1.5),
     score(growthKnownAt('CP', h.CP, dateStr, 12), -10, 10),
@@ -919,6 +933,7 @@ function recessionScoresForDate(dateStr, h) {
     score(flip(knownAt('RECPROUSM156N', h.RECPROUSM156N, dateStr)), ...REC_PROB_RANGE),
     score(flip(knownAt('BAA10YM', h.BAA10YM, dateStr)), -6, -1.5),
     score(claims.length === 4 ? -mean(claims) : null, -600000, -200000),
+    score(flip(continuingTrend), ...CONT_CLAIMS_RANGE),
   ];
 }
 
@@ -978,6 +993,14 @@ function smoothedChange(rows, months, change) {
   return changes.length === 3 && !changes.includes(null) ? mean(changes) : null;
 }
 
+// Percent change in the four-week average of a weekly series from the same
+// four weeks a year earlier. Rows are [period, value] newest first.
+function fourWeekTrend(rows) {
+  const yearAgo = shiftDays(rows[0][0], -364);
+  const base = rows.filter(r => r[0] <= yearAgo).slice(0, 4);
+  return rows.length >= 4 && base.length === 4 ? (mean(rows.slice(0, 4).map(r => r[1])) / mean(base.map(r => r[1])) - 1) * 100 : null;
+}
+
 const LEADING = [
   { id: 200, name: 'Yield Curve', sub: '10y – 3m Treasury Spread', live: 'T10Y3M', hist: 'T10Y3MM',
     range: [-1.5, 2.5], format: v => `${signed(v, 2)}%`, cuts: ['> +1.0%', '0–1%', '< 0% (inverted)'],
@@ -993,11 +1016,7 @@ const LEADING = [
     about: 'Debt relative to the size of the economy outside the financial sector. Above zero means higher than average.' },
   { id: 203, name: 'Jobless Claims Trend', sub: '4-Week Average vs a Year Ago', live: 'ICSA',
     range: [25, -15], format: v => `${signed(v, 1)}%`, cuts: ['< 0%', '0–10%', '> 10%'],
-    measure: rows => {
-      const yearAgo = shiftDays(rows[0][0], -364);
-      const base = rows.filter(r => r[0] <= yearAgo).slice(0, 4);
-      return base.length === 4 ? (mean(rows.slice(0, 4).map(r => r[1])) / mean(base.map(r => r[1])) - 1) * 100 : null;
-    },
+    measure: fourWeekTrend,
     about: 'A sustained rise in new unemployment claims is an early sign of layoffs. The change matters more than the level.' },
   { id: 204, name: 'Factory Outlook', sub: 'Philly Fed 6-Month Expectations, 3-Month Average', live: 'GAFDFSA066MSFRBPHI', freshnessLag: 20,
     range: [0, 50], format: v => v.toFixed(1), cuts: ['> 25', '10–25', '< 10'],
@@ -1252,6 +1271,7 @@ const RELEASE_SCHEDULE = {
   9: () => 'Monthly · ' + nextMonthlyRelease(28),
   10: () => nextTradingDay(),
   11: () => 'Weekly · ' + nextWeekday(4, 'Thu'),
+  12: () => 'Weekly · ' + nextWeekday(4, 'Thu'),
   100: () => 'Monthly · ' + nextMonthlyRelease(28),
   101: () => 'Monthly · ' + nextMonthlyRelease(28),
   102: () => 'Monthly · ' + nextMonthlyRelease('first-friday'),
@@ -1326,7 +1346,7 @@ const INDICATOR_DESCRIPTIONS = {
   1: 'Measures tightness or looseness of financial conditions across risk, credit, and leverage.',
   2: 'Net percentage of banks tightening lending standards for C&I loans.',
   3: 'Triggers when unemployment rises sharply from its prior low.',
-  4: 'A weighted average of 85 monthly economic indicators.',
+  4: 'How widely growth is spread across the 85 indicators in the Chicago Fed National Activity Index, averaged over three months. The Chicago Fed associates readings below −0.35 with recession.',
   5: 'Rate-sensitive leading housing indicator.',
   6: 'University of Michigan Consumer Sentiment Index vs trailing 10-year average.',
   7: 'Profit growth tends to roll over before layoffs and capex cuts.',
@@ -1334,6 +1354,7 @@ const INDICATOR_DESCRIPTIONS = {
   9: 'Probability the economy was in recession in the given month, from payrolls, industrial production, real income and real sales. A current-conditions measure, not a forecast.',
   10: 'Extra yield investors demand to hold lower-rated investment-grade corporate debt. Widens under credit stress.',
   11: 'Timely labor-market deterioration signal.',
+  12: 'It rises when people who lose jobs take longer to find new ones, which tends to happen early in a recession.',
 };
 
 // ── VIEWS ────────────────────────────────────────────────────────────────
@@ -1625,7 +1646,7 @@ function renderLists() {
 
 // ── METHOD ───────────────────────────────────────────────────────────────
 const METHOD_NOTES = {
-  recession: 'Each indicator is scored from 0 to 100, where higher is healthier, and the scores are combined using fixed weights. Above 70 is low risk, 50 to 70 is elevated and below 50 is high. The score measures conditions now, not the outlook: in the four recessions since 1990 it fell below 50 two to six months after the recession began. The yield curve is left to the leading score, because it signals the year ahead. An indicator with no data is left out and the rest are re-weighted.',
+  recession: 'Each indicator is scored from 0 to 100, where higher is healthier, and the scores are combined using fixed weights. Above 70 is low risk, 50 to 70 is elevated and below 50 is high. The score measures conditions now, not the outlook: in the four recessions since 1990 it fell below 50 one to three months after the recession began. The yield curve is left to the leading score, because it signals the year ahead. An indicator with no data is left out and the rest are re-weighted.',
   leading: 'An equal-weight average of seven indicators that tend to weaken before recessions. Above 70 is low risk ahead, 50 to 70 is moderate and below 50 is high. It has given false alarms, for example in 1995, 1998 and 2022–23, and cannot anticipate a shock such as the 2020 pandemic.',
   hardship: 'Each indicator is scored from 0 to 100, where higher means healthier household finances, and the scores are combined using fixed weights. Above 70 is low strain, 50 to 70 is elevated and below 50 is high. Jobs are measured as shares of the population and workforce, so the score is not moved by population growth or ageing. An indicator with no data is left out and the rest are re-weighted.',
 };
@@ -1751,8 +1772,8 @@ async function loadData() {
   histScores = [];
   hardshipScores = [];
   leadingScores = [];
-  const liveSeries = ['NFCI', 'DRTSCILM', 'SAHMREALTIME', 'CFNAI', 'PERMIT', 'UMCSENT', 'CP', 'INDPRO', 'RECPROUSM156N', 'USREC', 'BAA10Y', 'ICSA'];
-  const liveLimits = { NFCI: 104, DRTSCILM: 12, SAHMREALTIME: 24, CFNAI: 24, PERMIT: 28, UMCSENT: 144, CP: 12, INDPRO: 24, RECPROUSM156N: 24, USREC: 48, BAA10Y: 760, ICSA: 110 };
+  const liveSeries = ['NFCI', 'DRTSCILM', 'SAHMREALTIME', 'CFNAIDIFF', 'PERMIT', 'UMCSENT', 'CP', 'INDPRO', 'RECPROUSM156N', 'USREC', 'BAA10Y', 'ICSA', 'CCSA'];
+  const liveLimits = { NFCI: 104, DRTSCILM: 12, SAHMREALTIME: 24, CFNAIDIFF: 24, PERMIT: 28, UMCSENT: 144, CP: 12, INDPRO: 24, RECPROUSM156N: 24, USREC: 48, BAA10Y: 760, ICSA: 110, CCSA: 170 };
   const hardshipSeries = ['W875RX1', 'PSAVERT', 'LNS12032194', 'CE16OV', 'DRCCLACBS', 'RRSFS', 'LNS12300060', 'UMCSENT', 'LES1252881600Q'];
   const hardshipLimits = { W875RX1: 28, PSAVERT: 24, LNS12032194: 24, CE16OV: 24, DRCCLACBS: 12, RRSFS: 28, LNS12300060: 24, UMCSENT: 144, LES1252881600Q: 12 };
   try {
@@ -1774,8 +1795,8 @@ async function loadData() {
 }
 
 async function loadHistory() {
-  const histSeries = ['NFCI', 'DRTSCILM', 'SAHMREALTIME', 'CFNAI', 'PERMIT', 'UMCSENT', 'CP', 'INDPRO', 'RECPROUSM156N', 'USREC', 'BAA10YM', 'ICSA'];
-  const histLimits = { NFCI: 2800, DRTSCILM: 200, SAHMREALTIME: 600, CFNAI: 600, PERMIT: 600, UMCSENT: 600, CP: 200, INDPRO: 600, RECPROUSM156N: 600, USREC: 600, BAA10YM: 600, ICSA: 3000 };
+  const histSeries = ['NFCI', 'DRTSCILM', 'SAHMREALTIME', 'CFNAIDIFF', 'PERMIT', 'UMCSENT', 'CP', 'INDPRO', 'RECPROUSM156N', 'USREC', 'BAA10YM', 'ICSA', 'CCSA'];
+  const histLimits = { NFCI: 2800, DRTSCILM: 200, SAHMREALTIME: 600, CFNAIDIFF: 600, PERMIT: 600, UMCSENT: 600, CP: 200, INDPRO: 600, RECPROUSM156N: 600, USREC: 600, BAA10YM: 600, ICSA: 3000, CCSA: 3000 };
   const hardshipSeries = ['W875RX1', 'PSAVERT', 'LNS12032194', 'CE16OV', 'DRCCLACBS', 'RRSFS', 'LNS12300060', 'UMCSENT', 'LES1252881600Q'];
   const hardshipLimits = { W875RX1: 600, PSAVERT: 600, LNS12032194: 600, CE16OV: 600, DRCCLACBS: 200, RRSFS: 600, LNS12300060: 600, UMCSENT: 600, LES1252881600Q: 200 };
   try {
@@ -1808,7 +1829,7 @@ function renderDemo() {
     NFCI: Array.from({ length: 104 }, (_, i) => ({ date: `2025-${String(12 - Math.floor(i / 4)).padStart(2, '0')}-${String(28 - (i % 4) * 7).padStart(2, '0')}`, value: -0.08 + Math.sin(i * 0.25) * 0.12 })),
     DRTSCILM: [{ date: '2025-10-01', value: 18 }, { date: '2025-07-01', value: 12 }, { date: '2025-04-01', value: 6 }, { date: '2025-01-01', value: 2 }],
     SAHMREALTIME: [{ date: '2026-01-01', value: 0.12 }, { date: '2025-12-01', value: 0.09 }, { date: '2025-11-01', value: 0.05 }],
-    CFNAI: Array.from({ length: 24 }, (_, i) => ({ date: `2025-${String(12 - (i % 12)).padStart(2, '0')}-01`, value: -0.15 + Math.sin(i * 0.5) * 0.25 })),
+    CFNAIDIFF: Array.from({ length: 24 }, (_, i) => ({ date: `2025-${String(12 - (i % 12)).padStart(2, '0')}-01`, value: -0.1 + Math.sin(i * 0.5) * 0.15 })),
     PERMIT: Array.from({ length: 28 }, (_, i) => ({ date: monthsBack(i), value: 1450 - i * 8 + Math.sin(i) * 25 })),
     UMCSENT: Array.from({ length: 144 }, (_, i) => ({ date: `${2014 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}-01`, value: 85 - i * 0.08 + Math.sin(i * 0.3) * 8 })).reverse(),
     CP: [{ date: '2025-10-01', value: 2890 }, { date: '2025-07-01', value: 2860 }, { date: '2025-04-01', value: 2835 }, { date: '2025-01-01', value: 2810 }, { date: '2024-10-01', value: 2850 }],
@@ -1817,6 +1838,7 @@ function renderDemo() {
     USREC: [],
     BAA10Y: Array.from({ length: 760 }, (_, i) => ({ date: `2026-02-${String((i % 28) + 1).padStart(2, '0')}`, value: 1.9 + Math.sin(i * 0.05) * 0.2 })),
     ICSA: Array.from({ length: 110 }, (_, i) => ({ date: `2025-${String(12 - Math.floor(i / 4)).padStart(2, '0')}-${String(28 - (i % 4) * 7).padStart(2, '0')}`, value: 245000 + Math.sin(i * 0.25) * 22000 })),
+    CCSA: Array.from({ length: 170 }, (_, i) => ({ date: shiftDays('2025-12-20', -7 * i), value: 1850000 - i * 900 + Math.sin(i * 0.2) * 20000 })),
   };
   const weeksBack = n => shiftDays('2025-12-27', -7 * n);
   const series = (n, dateAt, valueAt) => Array.from({ length: n }, (_, i) => ({ date: dateAt(i), value: valueAt(i) }));

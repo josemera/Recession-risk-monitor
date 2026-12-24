@@ -3,7 +3,7 @@
 A single-file, browser-based dashboard that combines three related but distinct
 views of the US economy:
 
-- an **11-indicator Recession Risk composite** (conditions now)
+- a **12-indicator Recession Risk composite** (conditions now)
 - a **7-indicator Leading composite** (6–12 months ahead)
 - an **8-indicator Economic Hardship composite**
 
@@ -71,9 +71,9 @@ The Top 10% view has no points section, because it is not scored.
 
 ## Recession Composite
 
-The recession model scores **11 indicators** from 0 to 100 and combines them
+The recession model scores **12 indicators** from 0 to 100 and combines them
 using fixed weights that sum to 1.00. It measures conditions now, not the
-outlook: in the four recessions since 1990 it fell below 50 two to six months
+outlook: in the four recessions since 1990 it fell below 50 one to three months
 after the recession began. The yield curve is not part of it, because it
 signals the year ahead; it sits in the leading composite instead.
 
@@ -96,17 +96,22 @@ follows the same rule.
 
 | Indicator | Series / Logic | Weight |
 |---|---|---|
-| Financial Conditions | `NFCI` | 16% |
-| Credit Conditions | `DRTSCILM` | 10% |
-| Sahm Rule | `SAHMREALTIME` | 11% |
-| CFNAI | `CFNAI` | 11% |
-| Housing Permits YoY | `PERMIT` | 10% |
-| Consumer Sentiment z-score, against the trailing 10 years | `UMCSENT` | 7% |
-| Corporate Profits YoY | `CP` | 7% |
+| Financial Conditions | `NFCI` | 15% |
+| Credit Conditions | `DRTSCILM` | 9% |
+| Sahm Rule | `SAHMREALTIME` | 10% |
+| CFNAI Diffusion Index (breadth of activity, 3-month average) | `CFNAIDIFF` | 10% |
+| Housing Permits YoY | `PERMIT` | 9% |
+| Consumer Sentiment z-score, against the trailing 10 years | `UMCSENT` | 6% |
+| Corporate Profits YoY | `CP` | 6% |
 | Industrial Production 6mo | `INDPRO` | 5% |
 | Smoothed Recession Probability (current month, Chauvet–Piger) | `RECPROUSM156N` | 5% |
-| Corporate Credit Spread | `BAA10Y` (history: `BAA10YM`) | 10% |
-| Jobless Claims, 4-week average | `ICSA` | 8% |
+| Corporate Credit Spread | `BAA10Y` (history: `BAA10YM`) | 9% |
+| Jobless Claims, 4-week average | `ICSA` | 7% |
+| Continuing Jobless Claims, 4-week average vs a year ago | `CCSA` | 9% |
+
+The diffusion index is used in place of the monthly CFNAI headline. The
+Chicago Fed defines its recession thresholds on three-month measures (−0.35
+for the diffusion index), and a single month is noisy.
 
 ---
 
