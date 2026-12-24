@@ -3,7 +3,7 @@
 A single-file, browser-based dashboard that combines three related but distinct
 views of the US economy:
 
-- a **12-indicator Recession Risk composite**
+- an **11-indicator Recession Risk composite** (conditions now)
 - a **7-indicator Leading composite** (6–12 months ahead)
 - an **8-indicator Economic Hardship composite**
 
@@ -71,8 +71,11 @@ The Top 10% view has no points section, because it is not scored.
 
 ## Recession Composite
 
-The recession model scores **12 indicators** from 0 to 100 and combines them
-using fixed weights that sum to 1.00.
+The recession model scores **11 indicators** from 0 to 100 and combines them
+using fixed weights that sum to 1.00. It measures conditions now, not the
+outlook: in the four recessions since 1990 it fell below 50 two to six months
+after the recession began. The yield curve is not part of it, because it
+signals the year ahead; it sits in the leading composite instead.
 
 Regimes:
 
@@ -82,25 +85,28 @@ Regimes:
 | **50–70** | Elevated risk |
 | **< 50** | High recession risk |
 
-The page also derives an implied 12-month recession probability from the
-recession composite.
+Instead of a fitted probability, the page counts how many past months with a
+score in the same range (above 70, 50–70, below 50) were recession months.
+
+An indicator with no data is left out and the others are re-weighted. If less
+than 75% of the weight is reporting, no score is shown. The hardship composite
+follows the same rule.
 
 ### Recession Indicators
 
-| Indicator | Series / Logic |
-|---|---|
-| Yield Curve | `T10Y3M` (history: `T10Y3MM`) |
-| Financial Conditions | `NFCI` |
-| Credit Conditions | `DRTSCILM` |
-| Sahm Rule | `SAHMREALTIME` |
-| CFNAI | `CFNAI` |
-| Housing Permits YoY | `PERMIT` |
-| Consumer Sentiment z-score | `UMCSENT` |
-| Corporate Profits YoY | `CP` |
-| Industrial Production 6mo | `INDPRO` |
-| Smoothed Recession Probability (current month, Chauvet–Piger) | `RECPROUSM156N` |
-| Corporate Credit Spread | `BAA10Y` (history: `BAA10YM`) |
-| Jobless Claims | `ICSA` |
+| Indicator | Series / Logic | Weight |
+|---|---|---|
+| Financial Conditions | `NFCI` | 16% |
+| Credit Conditions | `DRTSCILM` | 10% |
+| Sahm Rule | `SAHMREALTIME` | 11% |
+| CFNAI | `CFNAI` | 11% |
+| Housing Permits YoY | `PERMIT` | 10% |
+| Consumer Sentiment z-score, against the trailing 10 years | `UMCSENT` | 7% |
+| Corporate Profits YoY | `CP` | 7% |
+| Industrial Production 6mo | `INDPRO` | 5% |
+| Smoothed Recession Probability (current month, Chauvet–Piger) | `RECPROUSM156N` | 5% |
+| Corporate Credit Spread | `BAA10Y` (history: `BAA10YM`) | 10% |
+| Jobless Claims, 4-week average | `ICSA` | 8% |
 
 ---
 
@@ -159,12 +165,15 @@ Regimes:
 |---|---|
 | Real Personal Income ex-Transfers | `W875RX1` |
 | Personal Saving Rate | `PSAVERT` |
-| Part-Time for Economic Reasons | `LNS12032194` |
+| Part-Time for Economic Reasons, as a share of the employed | `LNS12032194` ÷ `CE16OV` |
 | Credit Card Delinquency Rate | `DRCCLACBS` |
 | Real Retail Sales YoY | `RRSFS` |
-| Labor Force Participation Rate | `CIVPART` |
+| Prime-Age Employment (ages 25–54) | `LNS12300060` |
 | Consumer Sentiment z-score | `UMCSENT` |
 | Real Median Weekly Earnings YoY | `LES1252881600Q` |
+
+Jobs are measured as shares, not headcounts or overall participation, so the
+score is not moved by population growth or by an ageing population.
 
 The hardship tier is architecturally isolated from the recession tier. Even
 shared underlying series like `UMCSENT` are fetched and scored independently.
