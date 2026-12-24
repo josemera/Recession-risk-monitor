@@ -13,7 +13,7 @@ The app runs directly from `index.html` with no backend, no build step, and no
 server. It fetches live data from the Federal Reserve Bank of St. Louis FRED
 API and reconstructs historical composite scores in the browser.
 
-**Combined history chart · Toggleable recession / hardship views · FRED live data · No build step**
+**One view per question · History since 1990 · FRED live data · No build step**
 
 ---
 
@@ -43,48 +43,29 @@ The dashboard uses the St. Louis Fed's FRED API.
 
 ## What the Dashboard Shows
 
-### 1. Historical Chart
+Four tabs across the top show every score at once. Selecting one switches the
+whole page to that view:
 
-The top chart is a combined history view. When hardship is enabled, it can show:
+- **Recession risk now**
+- **Next 6 to 12 months** (the Leading composite)
+- **Household strain** (the Economic Hardship composite)
+- **Top 10% exposure** (not scored)
 
-- Recession composite score
-- Leading composite score
-- Economic Hardship composite score
-- Implied recession probability
-- Risk threshold line
-- NBER recession shading
+Each view has the same parts, in this order:
 
-Legend items are clickable and toggle chart layers on/off.
+1. **Verdict.** The answer in words, such as "Recession risk is low, but only
+   just." It comes from the score alone and mentions a boundary (50 or 70) when
+   the score is within about three points of it.
+2. **History.** That view's score over time, with NBER recessions shaded. The 5,
+   10 and 20 year buttons show the most recent years. Hover or touch for values.
+3. **What is pulling the score down.** The points each indicator takes off a
+   perfect 100. These add up to 100 minus the score, before rounding.
+4. **Indicators.** Grouped into those that need attention and those that are
+   healthy. Select one for its thresholds, weight, data date and FRED link.
+5. **How this score is built.** Weights and thresholds for every indicator, plus
+   how far back the history is free of later revisions.
 
-The chart always remains combined, regardless of which lower section is active.
-
-### 2. Toggleable Analysis Section
-
-Below the chart is a single shared content area with four pill-style tabs:
-
-- **Recession Risk**
-- **Leading 6–12 Mo**
-- **Economic Hardship**
-- **Top 10% Exposure**
-
-Only one is shown at a time.
-
-**Recession Risk** view contains:
-- recession composite card
-- 12 recession indicator cards
-- recession methodology table
-
-**Economic Hardship** view contains:
-- hardship composite card
-- 8 hardship indicator cards
-- hardship methodology table
-
-**Top 10% Exposure** view contains:
-- a short explanation in place of a composite card
-- 4 unscored measures
-- a table of how each is measured and read
-
-No duplicated panels are shown simultaneously.
+The Top 10% view has no points section, because it is not scored.
 
 ---
 
@@ -101,7 +82,7 @@ Regimes:
 | **50–70** | Elevated risk |
 | **< 50** | High recession risk |
 
-The chart also derives an implied 12-month recession probability from the
+The page also derives an implied 12-month recession probability from the
 recession composite.
 
 ### Recession Indicators
@@ -143,7 +124,7 @@ A missing indicator is left out of the average; below five, no score is shown.
 In API-key mode the excess bond premium is unavailable, because it is not on
 FRED, so the score uses the other six.
 
-Instead of a fitted probability, the card counts how often a recession began
+Instead of a fitted probability, the page counts how often a recession began
 within 12 months of past readings in the same range (above 70, 50–70, below
 50). Limits to keep in mind:
 
@@ -261,10 +242,10 @@ Growth rates run from the latest period published at the time to the period
 exactly 12 (or 6) months before it. First prints of `INDPRO` and `W875RX1`
 are linked across base-year changes, which would otherwise look like growth.
 
-Live indicator cards are unaffected — they intentionally show the latest
+Live indicator readings are unaffected — they intentionally show the latest
 revised values, which is what "current conditions" means.
 
-Coverage is reported at runtime beneath the chart. Where ALFRED has no
+Coverage is reported at runtime under *How this score is built*. Where ALFRED has no
 vintage history for a series, that series falls back to current-vintage
 values with an estimated publication lag, and the note says from which
 month the reconstruction is fully revision-honest.
@@ -281,13 +262,13 @@ for revisions. `NFCI` is the one scored series with no first prints at
 all: FRED returns HTTP 504 for its `output_type=4` query at every limit
 and real-time window tried, because it is weekly *and* revised weekly, so
 ALFRED holds ~800 vintages to traverse. It is excluded from vintage
-fetching rather than retried, and the chart names it explicitly.
+fetching rather than retried, and the page names it explicitly.
 
 ---
 
 ## Data Freshness
 
-Freshness pills are intended to answer whether the dashboard is current
+The "updated" time in each indicator's details is intended to answer whether the dashboard is current
 relative to the latest available release, not merely how old the observation
 month is.
 
@@ -298,8 +279,8 @@ Current behavior:
   approximate publication timing
 - **Quarterly series:** use explicit `freshnessDate` offsets
 
-The observation date shown in the card header remains the actual observation
-period. Only the freshness pill uses the release-aware date when applicable.
+The data month shown beside it remains the actual observation
+period. Only the "updated" time uses the release-aware date when applicable.
 
 ---
 
