@@ -4,12 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="dark">
+<!-- Already dark: asks Dark Reader and similar extensions not to recolor it. -->
+<meta name="darkreader-lock">
 <meta name="theme-color" content="#101214">
 <title>Recession Risk Monitor — Live</title>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 /* Near-black and off-white rather than pure black and white, which glares. */
 :root{
+  color-scheme:dark;
   --bg:#101214;
   --raised:#1b1e22;
   --line:#33383e;
@@ -20,6 +23,8 @@
   --amber:#e6b450;
   --red:#f27f7a;
   --blue:#93bdf0;
+  --band:#2b2f35;
+  --grid:#3f454c;
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.5 'Schibsted Grotesk',system-ui,sans-serif}
@@ -76,6 +81,8 @@ button:disabled{opacity:.6;cursor:default}
 .zoom[aria-pressed=true]{background:var(--line);border-color:var(--control);font-weight:700}
 .plot{position:relative;height:340px;margin:0 54px 0 34px;touch-action:pan-y}
 .plot svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.band{position:absolute;top:0;bottom:0;min-width:3px;background:var(--band)}
+.grid-line{position:absolute;left:0;right:0;height:1px;background:var(--grid)}
 .plot-empty{position:absolute;inset:0;display:grid;place-items:center;border:1px dashed var(--line);border-radius:6px;color:var(--soft);font-size:15px;text-align:center;padding:16px}
 .y-label{position:absolute;right:calc(100% + 8px);transform:translateY(-50%);font-size:14px;line-height:1;color:var(--soft)}
 .end-dot,.hover-dot{position:absolute;width:12px;height:12px;border-radius:50%;border:2px solid var(--bg);transform:translate(-50%,-50%);background:currentColor}
@@ -1471,15 +1478,16 @@ function renderChart() {
   points.forEach((p, i) => { line += `${i && p.month - points[i - 1].month <= 3 ? 'L' : 'M'}${x(p.month).toFixed(1)} ${y(p.value).toFixed(2)}`; });
   const last = points[points.length - 1];
   const area = `${line}L${x(last.month).toFixed(1)} 100L${x(points[0].month).toFixed(1)} 100Z`;
-  const bands = recessionBands(from, to).map(([a, b]) => `M${x(a).toFixed(1)} 0H${Math.max(x(b), x(a) + 4).toFixed(1)}V100H${x(a).toFixed(1)}Z`).join('');
+  // Bands and gridlines are plain backgrounds, not SVG: extensions that recolor
+  // pages can turn dark SVG fills light, which hides the line.
+  const bands = recessionBands(from, to).map(([a, b]) => `<span class="band" style="left:${x(a) / 10}%;width:${(x(b) - x(a)) / 10}%"></span>`).join('');
+  const gridLines = grid.map(v => `<span class="grid-line" style="top:${y(v)}%"></span>`).join('');
   const shownFrom = Math.floor(points[0].month / 12);
   const label = note(shownFrom);
   document.getElementById('chartNote').textContent = label;
-  plot.innerHTML = `<svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="${label} Latest: ${last.value}${unit}.">
-    <path d="${bands}" fill="#2f343a"/>
-    <path d="${grid.map(v => `M0 ${y(v)}H1000`).join('')}" stroke="#454b52" stroke-width="1" vector-effect="non-scaling-stroke" fill="none"/>
-    ${min === 0 ? `<path d="${area}" fill="#e2e4e7" fill-opacity="0.06"/>` : ''}
-    <path d="${line}" stroke="#d6d9dd" stroke-width="2.25" stroke-linejoin="round" vector-effect="non-scaling-stroke" fill="none"/></svg>
+  plot.innerHTML = `${bands}${gridLines}<svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="${label} Latest: ${last.value}${unit}.">
+    ${min === 0 ? `<path d="${area}" fill="#84aee0" fill-opacity="0.07"/>` : ''}
+    <path d="${line}" stroke="#84aee0" stroke-width="2.25" stroke-linejoin="round" vector-effect="non-scaling-stroke" fill="none"/></svg>
     ${grid.map(v => `<span class="y-label" style="top:${y(v)}%">${v}</span>`).join('')}
     <span class="end-dot ${tone}" style="left:100%;top:${y(last.value)}%"></span>
     <span class="end-value" style="top:${y(last.value)}%">${unit ? Math.round(last.value) : last.value}${unit}</span>
