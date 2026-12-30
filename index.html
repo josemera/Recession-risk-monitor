@@ -272,6 +272,7 @@ let hardshipHistData = {};
 let leadingLiveData = {};
 let leadingHistData = {};
 let exposureData = {};
+let contextData = {};
 let histScores = [];
 let hardshipScores = [];
 let leadingScores = [];
@@ -281,6 +282,7 @@ let leadingIndicators = [];
 let currentZoomYears = 0;
 let currentView = 'recession';
 let exposureIndicators = [];
+let contextIndicators = [];
 let chartState = null;
 let historyMessage = 'Loading the history…';
 
@@ -365,6 +367,7 @@ async function loadFromSnapshot() {
   leadingHistData = snap.leadingHist || {};
   leadingScores = reconstructLeadingHistory(leadingHistData);
   exposureData = snap.exposure || {};
+  contextData = snap.context || {};
   if (HARDSHIP_ENABLED) {
     hardshipLiveData = snap.hardshipLive || {};
     hardshipHistData = snap.hardshipHist || {};
@@ -1216,8 +1219,36 @@ const EXPOSURE = [
     about: 'A rough stand-in for higher earners, since unemployment is not published by income.' },
 ];
 
-function computeExposureIndicators(data) {
-  return EXPOSURE.map(def => {
+// ── LEADING VIEW CONTEXT (NOT SCORED) ───────────────────────────────────
+// Shown under the leading indicators and fed into no score. Same shape as
+// EXPOSURE.
+//
+// Profit margin: it peaked before each of the 11 recessions since 1950, but
+// 2 to 16 quarters ahead, and of 13 falls of 10% or more from its three-year
+// high outside a recession, 6 were followed by one within two years. Its
+// level has also drifted up for decades, so no fixed cutoff holds. Too loose
+// to score; do not add cutoffs without a test that supports them.
+const CONTEXT_LIMITS = { CPATAX: 60, GDP: 60 };
+const MARGIN_HIGH_QUARTERS = 12;
+const CONTEXT = [
+  { id: 400, name: 'Corporate Profit Margin', series: ['CPATAX', 'GDP'], trend: 40, trendLabel: 'last 10 years', freshnessLag: 150,
+    rows: data => {
+      const margins = combineSeries(data, ['CPATAX', 'GDP'], (profits, gdp) => profits / gdp * 100);
+      return margins.map(([date, value], i) => {
+        const high = Math.max(...margins.slice(i, i + MARGIN_HIGH_QUARTERS).map(r => r[1]));
+        return [date, value, (1 - value / high) * 100];
+      });
+    },
+    format: v => `${v.toFixed(1)}%`,
+    sub: below => below < 0.05 ? 'After-Tax Profits ÷ GDP, at Its 3-Year High' : `After-Tax Profits ÷ GDP, ${below.toFixed(1)}% Below Its 3-Year High`,
+    read: 'It has peaked before every recession since 1950, but anywhere from two quarters to four years ahead',
+    about: 'After-tax corporate profits as a share of GDP. A fall of 10% or more from its three-year high was followed by a recession within two years about half the time, so it is shown for context and does not affect the score.' },
+];
+
+const computeExposureIndicators = data => computeUnscored(EXPOSURE, data);
+
+function computeUnscored(defs, data) {
+  return defs.map(def => {
     const rows = def.rows(data);
     const base = {
       id: def.id, name: def.name, unscored: true, score: null, sparkLabel: def.trendLabel,
@@ -1639,6 +1670,7 @@ function renderLists() {
       { title: good.length ? count(good.length, 'is healthy', 'are healthy') : 'None are healthy', note: good.length ? 'Weakest first.' : 'Every indicator is in the watch or warning range.', rows: good },
     ];
     if (missing.length) groups.push({ title: count(missing.length, 'has no data', 'have no data'), note: 'The source did not return these. They are checked again at the next update.', rows: missing });
+    if (currentView === 'leading' && contextIndicators.length) groups.push({ title: 'Also worth watching', note: 'Context only. Not part of the score.', rows: contextIndicators.map(ind => ({ ind, lost: 0 })) });
   }
   document.getElementById('lists').innerHTML = groups.map(group =>
     `<div><h2 class="section-title">${group.title}</h2><p class="section-note">${group.note}</p>${group.rows.map((r, i) => rowHtml(r.ind, r.lost, group.open && i === 0)).join('')}</div>`).join('');
@@ -1751,6 +1783,7 @@ function renderAll() {
   indicators = computeIndicators(liveData);
   leadingIndicators = computeLeadingIndicators(leadingLiveData);
   exposureIndicators = computeExposureIndicators(exposureData);
+  contextIndicators = computeUnscored(CONTEXT, contextData);
   if (HARDSHIP_ENABLED) hardshipIndicators = computeHardshipIndicators(hardshipLiveData);
   renderView();
 }
@@ -1781,6 +1814,7 @@ async function loadData() {
     liveData = liveRes.target;
     leadingLiveData = (await fetchSeriesGroup(Object.keys(LEADING_LIVE_LIMITS), LEADING_LIVE_LIMITS, {})).target;
     exposureData = (await fetchSeriesGroup(Object.keys(EXPOSURE_LIMITS), EXPOSURE_LIMITS, {})).target;
+    contextData = (await fetchSeriesGroup(Object.keys(CONTEXT_LIMITS), CONTEXT_LIMITS, {})).target;
     if (HARDSHIP_ENABLED) {
       const hardshipRes = await fetchSeriesGroup(hardshipSeries, hardshipLimits, {});
       hardshipLiveData = hardshipRes.target;
@@ -1852,6 +1886,10 @@ function renderDemo() {
     EBP: series(40, monthsBack, i => 0.05 + Math.sin(i * 0.3) * 0.2),
   };
   const quartersBack = n => offsetDate('2025-07-01', -3 * n);
+  contextData = {
+    CPATAX: series(60, quartersBack, i => 3300 * 0.99 ** i + Math.sin(i * 0.4) * 60),
+    GDP: series(60, quartersBack, i => 30500 * 0.989 ** i),
+  };
   exposureData = {
     NASDAQCOM: series(760, i => shiftDays('2025-12-31', -i), i => 22000 - i * 6 + Math.sin(i * 0.02) * 900),
     WFRBLT01026: series(60, quartersBack, i => 5.0e7 * 0.985 ** i),

@@ -148,6 +148,17 @@ within 12 months of past readings in the same range (above 70, 50–70, below
 
 ---
 
+### Context under the leading indicators (not scored)
+
+**Corporate profit margin**: after-tax corporate profits divided by GDP
+(`CPATAX` ÷ `GDP`), shown with how far it sits below its three-year high. It
+peaked before each of the 11 recessions since 1950, but anywhere from 2 to 16
+quarters ahead. Of 13 falls of 10% or more from the three-year high outside a
+recession, 6 were followed by a recession within two years. That is too loose
+to score, so it feeds into no composite.
+
+---
+
 ## Economic Hardship Composite
 
 The hardship model scores **8 indicators** from 0 to 100 and combines them

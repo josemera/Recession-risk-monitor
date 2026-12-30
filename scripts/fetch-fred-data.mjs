@@ -54,6 +54,8 @@ const GROUPS = {
     NASDAQCOM: 760, WFRBLT01026: 200, WFRBLN09053: 200, WFRBLN40080: 200, WFRBLB50107: 200,
     LNS14027662: 40, LNS14027660: 40,
   },
+  // Context under the leading indicators. Never scored either.
+  context: { CPATAX: 60, GDP: 60 },
 };
 
 // The excess bond premium is Fed staff research, published as a CSV on
